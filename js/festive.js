@@ -25,6 +25,7 @@
   function bulb(r, hex) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), new THREE.MeshBasicMaterial({ color: hex }));
     m.userData.glow = new THREE.Color(hex);
+    m.userData.on = 1; // how brightly it is lit just now, 0 to 1
     return m;
   }
 
@@ -72,9 +73,23 @@
   }
 
   // --- lights ------------------------------------------------------------------------------
-  // The scene has no overall light. Everything is lit from where a light would really be:
-  // lamps round the robot, a lantern at each house, the train's own lights, a glow at the
-  // tree, and a little moonlight so the mountains can be made out.
+  // The scene has no overall light. Everything is lit from where a light would really be,
+  // and mostly by the little ones: the fairy lights on the portal, the tree and the houses
+  // colour what is round them. The lamps round the robot and the train's own lights are
+  // kept low, and there is a trace of moonlight so the mountains can be made out.
+  //
+  // The light a group of fairy lights gives off. Rather than a light for every bulb there
+  // is one for the group, and its colour is the mix of their colours as they twinkle, so
+  // the light on the snow shifts as the bulbs come and go. `vivid` is how much the bulbs
+  // that are brightest at the moment set the colour: at 1 it is the plain mix, which stays
+  // close to a warm white; higher, and the light wanders from one bulb's colour to the next.
+  // (One light for each bulb would be truer, but every light in the scene has to be worked
+  // out for every dot of the picture, and that many would slow it down.)
+  function fairyLight(emitters, bulbs, strength, reach, vivid) {
+    const light = glow(0xffffff, strength, reach);
+    emitters.push({ light, bulbs, vivid: vivid || 1 });
+    return light;
+  }
   //
   // A point of light. `reach` is how far it carries; it falls away smoothly inside that.
   const WARM = 0xffd9a0;
@@ -111,7 +126,7 @@
     g.add(at(box(1.0, 0.2, 1.0, 'black', 0.05), 0, 6.5, 0));
     g.add(at(bulb(0.44, WARM), 0, 7.0, 0));
     g.add(at(cone(0.05, 0.62, 0.5, 'black', 12), 0, 7.6, 0));
-    g.add(at(glow(WARM, 1.15, 46), 0, 7.0, 0));
+    g.add(at(glow(WARM, 0.75, 24), 0, 7.0, 0));
     return g;
   }
 
@@ -120,7 +135,7 @@
     const g = new THREE.Group();
     g.add(at(box(1.2, 0.3, 1.2, 'black', 0.05), 0, 0.15, 0));
     lampHead(g, [0, 0.9, 0], to);
-    beam(g, [0, 0.9, 0], to, 0xfff1dc, 0.6, 60, 0.6); // gentle: two of these face each side of the cube
+    beam(g, [0, 0.9, 0], to, 0xfff1dc, 0.3, 60, 0.42); // gentle: two of these face each side of the cube
     return g;
   }
 
@@ -133,7 +148,7 @@
       for (const z of [-2.9, 2.9]) {
         const from = [x, 19.2, z];
         lampHead(g, from, cube);
-        const light = beam(g, from, cube, 0xfff1dc, 1.1, 75, 0.62);
+        const light = beam(g, from, cube, 0xfff1dc, 0.6, 75, 0.4);
         if (z > 0) {
           light.castShadow = true;
           light.shadow.mapSize.set(1024, 1024);
@@ -175,8 +190,9 @@
     return new THREE.Mesh(L.extrude(s, 0.3, 0.05, 4), new THREE.MeshBasicMaterial({ color }));
   }
 
-  function tree(twinkles) {
+  function tree(twinkles, emitters) {
     const g = new THREE.Group();
+    const lit = [];
     g.add(at(L.cyl(0.95, 2.2, 'brown', 'y', 20), 0, 1.1, 0));
     // Three tiers, each a cone, with ornaments round its lower edge.
     const tiers = [[1.6, 4.2, 3.6, 2.0, 'green', 9], [1.1, 3.3, 3.3, 4.6, 'leaf', 7], [0.25, 2.4, 3.4, 7.2, 'green', 5]];
@@ -189,6 +205,7 @@
         if (i % 2) {
           const light = halo(bulb(0.26, LIGHTS[(i + tier) % LIGHTS.length]), 3.4);
           twinkles.push(light);
+          lit.push(light);
           g.add(at(light, x, y0 + up, z));
         } else g.add(at(ball(0.34, ['red', 'gold', 'white'][(i / 2 + tier) % 3 | 0], 0.2), x, y0 + up, z));
       }
@@ -197,7 +214,8 @@
     top.userData.glow = new THREE.Color(0xffd23f);
     halo(top, 7.5, 0.8);
     g.add(at(top, 0, 11.3, 0));
-    g.add(at(glow(0xffe2b0, 0.9, 30), 0, 6, 4.6));
+    // The tree's lights colour the snow and whatever stands round it.
+    g.add(at(fairyLight(emitters, lit, 4.5, 30, 3), 0, 5, 4.8));
     return g;
   }
 
@@ -363,11 +381,12 @@
   // --- decorations on the robot ------------------------------------------------------------------
   // A string of lights hung in swags under the front of the portal's top beam, and a wreath
   // in the middle. All of it stays above the highest point the bridge reaches.
-  function garland(twinkles) {
+  function garland(twinkles, emitters) {
     const g = new THREE.Group();
     const y0 = 20.1, z = 0.66, sag = 1.15;
     const anchors = [-11, -5.5, 0, 5.5, 11];
     const points = [];
+    const halves = [[], []];
     for (let i = 0; i < anchors.length - 1; i++) {
       const steps = 12;
       for (let k = i ? 1 : 0; k <= steps; k++) {
@@ -378,10 +397,14 @@
         if (k % 3 === 2 && k < steps) {
           const light = halo(bulb(0.27, LIGHTS[(i * 4 + k) % LIGHTS.length]), 3.4);
           twinkles.push(light);
+          halves[i < 2 ? 0 : 1].push(light);
           g.add(at(light, x, y - 0.3, z));
         }
       }
     }
+    // Each half of the garland lights what is below and in front of it: the robot and the
+    // cube. The plain mix, so the cube's pictures keep their colours.
+    halves.forEach((half, k) => g.add(at(fairyLight(emitters, half, 3.0, 48), k ? 5.5 : -5.5, y0 - sag - 1.2, z + 2.6)));
     const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, 0.05, 6), L.mat('wire', 0.7));
     g.add(wire);
 
@@ -458,7 +481,7 @@
   // Brick walls, a door with a wreath, lit windows, and a snow-covered roof that rises in
   // steps of plates the way a LEGO roof does. The front faces +z.
   const WINDOW_GLOW = 0xffcc66;
-  function house(p, twinkles) {
+  function house(p, twinkles, emitters) {
     const [w, h, d] = p.size;
     const g = new THREE.Group();
     g.add(at(box(w, h, d, p.wall, 0.06), 0, h / 2, 0));
@@ -498,14 +521,18 @@
     g.add(at(box(1.8, 0.3, 1.8, 'snow', 0.08), w / 2 - 1.7, y + 1.75, -d / 4));
     // A lantern by the door lights the front of the house and the snow before it.
     g.add(at(box(0.5, 0.7, 0.5, 'black', 0.05), doorX + 1.35, 4.3, d / 2 + 0.3));
-    g.add(at(bulb(0.24, WARM), doorX + 1.35, 3.85, d / 2 + 0.3));
-    g.add(at(glow(0xffc680, 1.1, 30), doorX + 1.35, 4.2, d / 2 + 2.4));
-    // A string of lights along the front eave.
+    const lantern = bulb(0.24, WARM);
+    g.add(at(lantern, doorX + 1.35, 3.85, d / 2 + 0.3));
+    // A string of lights along the front eave. With the lantern it lights the front of the
+    // house and colours the snow before it.
+    const eave = [lantern];
     for (let x = -w / 2; x <= w / 2 + 0.01; x += 1.4) {
       const light = halo(bulb(0.2, LIGHTS[Math.round(x / 1.4 + 20) % LIGHTS.length]), 2.8);
       twinkles.push(light);
+      eave.push(light);
       g.add(at(light, x, h + 0.35, d / 2 + 1.05));
     }
+    g.add(at(fairyLight(emitters, eave, 3.8, 28, 3), doorX / 2, h - 1.2, d / 2 + 3.2));
     return g;
   }
 
@@ -575,7 +602,7 @@
       g.add(at(plough, 6.0, 1.5, 0));
       g.add(at(L.cyl(0.5, 0.5, 'black', 'x', 14), 5.0, 6.9, 0));
       g.add(at(bulb(0.42, 0xfff2b0), 5.3, 6.9, 0));                      // headlamp
-      beam(g, [5.6, 6.9, 0], [32, 0, 0], 0xfff0c0, 1.6, 60, 0.5);        // its beam down the track
+      beam(g, [5.6, 6.9, 0], [32, 0, 0], 0xfff0c0, 1.3, 60, 0.5);        // its beam down the track
       g.add(at(glow(0xff9340, 0.9, 16), -3.6, 5.8, 0));                  // the firebox glowing in the cab
       wheelsOn(g, [2.7, 0, -2.7], Sc.TRAIN.driverRadius);
       g.userData.chimney = new THREE.Vector3(3.7, 8.7, 0);
@@ -605,7 +632,7 @@
       g.add(at(box(10.4, 4.6, 5.6, 'red', 0.1), 0, 4.9, 0));
       g.add(at(box(10.45, 0.5, 5.65, 'gold', 0.05), 0, 3.5, 0));
       litWindows(g, [-3.6, -1.2, 1.2, 3.6], 5.6, 2.8, [1.5, 1.7]);
-      g.add(at(glow(WARM, 1.0, 24), 0, 5.6, 0));                         // the lights inside
+      g.add(at(glow(WARM, 0.7, 20), 0, 5.6, 0));                         // the lights inside
       g.add(at(box(11, 0.5, 6.1, 'snow', 0.2), 0, 7.45, 0));
       g.add(at(studs(10, 4, 'snow'), 0, 7.7, 0));
       wheelsOn(g, [3.4, -3.4], 0.95);
@@ -695,7 +722,7 @@
     const g = new THREE.Group();
     const range = Sc.mountains();
     const [cx, cz] = Sc.TRACK.centre;
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, envMapIntensity: 0.1 });
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, envMapIntensity: L.SHEEN });
     const rock = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, range.columns.length);
     const near = range.columns.filter((c) => Math.hypot(c.x - cx, c.z - cz) < 100);
     const perColumn = range.column * range.column;
@@ -725,7 +752,7 @@
     const moon = new THREE.Mesh(new THREE.SphereGeometry(11, 28, 20), new THREE.MeshBasicMaterial({ color: 0xfff4cf, fog: false }));
     g.add(at(moon, -96, 84, -200));
     // Moonlight: faint and blue, from where the moon is.
-    const moonlight = new THREE.DirectionalLight(0x9fb4e6, 0.22);
+    const moonlight = new THREE.DirectionalLight(0x9fb4e6, 0.12);
     g.add(at(moonlight, -96, 84, -200));
     const N = 420, pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
@@ -749,7 +776,7 @@
   // `ground` is the height the robot's feet stand at.
   function build(ground) {
     const group = new THREE.Group();
-    const twinkles = [];
+    const twinkles = [], emitters = [];
     const floor = ground - 0.21; // the baseplate's surface, between the studs
     group.add(baseplate(ground));
     group.add(railway(ground));
@@ -765,9 +792,9 @@
       // Things beyond the edge of the baseplate stand on the snow, a little lower.
       const onPlate = p.at[0] > plate.min[0] && p.at[0] < plate.max[0] && p.at[1] > plate.min[1] && p.at[1] < plate.max[1];
       let obj, y = onPlate ? floor : ground - 0.42;
-      if (p.kind === 'tree') obj = tree(twinkles);
+      if (p.kind === 'tree') obj = tree(twinkles, emitters);
       else if (p.kind === 'snowman') obj = snowman();
-      else if (p.kind === 'house') obj = house(p, twinkles);
+      else if (p.kind === 'house') obj = house(p, twinkles, emitters);
       else if (p.kind === 'fir') obj = fir(p.size);
       else if (p.kind === 'lamp') obj = lampPost();
       else if (p.kind === 'flood') obj = floodlight([-p.at[0], 3.6 - floor, -p.at[1]]);
@@ -796,23 +823,35 @@
       other.phase = f.phase;
     }
 
-    group.add(garland(twinkles));
+    group.add(garland(twinkles, emitters));
     group.add(workLamps());
     const snow = snowfall(floor);
     group.add(snow.points);
 
     const HOLD = 0.5; // how far out a held hand is: at this angle two hands meet 3.2 studs apart
     let cheerUntil = -1;
-    const dim = new THREE.Color();
+    const dim = new THREE.Color(), mix = new THREE.Color();
     function update(dt, t) {
       snow.update(dt, t);
       locomotive.update(dt);
       twinkles.forEach((light, i) => {
         const on = 0.55 + 0.45 * Math.sin(t * 3.1 + i * 2.4);
+        light.userData.on = on;
         light.material.color.copy(dim.copy(light.userData.glow).multiplyScalar(0.35 + 0.65 * on));
         // the halo comes and goes more than the bulb itself does
         light.userData.halo.material.color.copy(dim.copy(light.userData.glow).multiplyScalar(light.userData.haloStrength * (0.2 + 0.8 * on)));
       });
+      for (const e of emitters) {
+        let weights = 0, level = 0;
+        mix.setRGB(0, 0, 0);
+        for (const b of e.bulbs) {
+          const w = Math.pow(b.userData.on, e.vivid);
+          mix.add(dim.copy(b.userData.glow).multiplyScalar(w));
+          weights += w;
+          level += b.userData.on / e.bulbs.length;
+        }
+        e.light.color.copy(mix.multiplyScalar(level / weights));
+      }
       const cheering = t < cheerUntil;
       for (const f of figures) {
         const [right, left] = f.obj.userData.arms;

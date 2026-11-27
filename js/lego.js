@@ -19,13 +19,18 @@
   const AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const v3 = (a) => new THREE.Vector3(...(AXIS[a] || a));
 
+  // How much every surface picks up from the surroundings whatever the lamps are doing: the
+  // sheen on the plastic, and in effect the scene's overall light. Kept very low, so that
+  // the scene is lit by the lights that are in it.
+  const SHEEN = 0.025;
+
   const materials = {};
   function mat(color, roughness) {
     const hex = typeof color === 'string' ? COLORS[color] : color;
     const r = roughness === undefined ? 0.36 : roughness;
     const k = hex + '|' + r;
     if (!materials[k])
-      materials[k] = new THREE.MeshStandardMaterial({ color: hex, roughness: r, metalness: 0, envMapIntensity: 0.12 });
+      materials[k] = new THREE.MeshStandardMaterial({ color: hex, roughness: r, metalness: 0, envMapIntensity: SHEEN });
     return materials[k];
   }
 
@@ -323,7 +328,7 @@
 
   root.RC = root.RC || {};
   root.RC.lego = {
-    COLORS, mat, mesh, basis, perpendicular, extrude, rbox, rboxGeometry, cyl, beam, axle, pin, gear, rack,
+    COLORS, SHEEN, mat, mesh, basis, perpendicular, extrude, rbox, rboxGeometry, cyl, beam, axle, pin, gear, rack,
     motorBody, motorDisc, hub, sensor, wheel, bush, roundedRect,
   };
 })(window);

@@ -37,12 +37,13 @@
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.update();
 
-  // There is no overall light: the scene is lit by the lamps, lanterns and train lights
-  // that festive.js puts in it.
+  // There is no overall light: the scene is lit by the fairy lights, lanterns, lamps and
+  // train lights that festive.js puts in it. (The surroundings set above add only a trace:
+  // see SHEEN in lego.js.)
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(240, 72).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: SNOW, roughness: 0.95, metalness: 0, envMapIntensity: 0.12 })
+    new THREE.MeshStandardMaterial({ color: SNOW, roughness: 0.95, metalness: 0, envMapIntensity: L.SHEEN })
   );
   ground.position.y = D.GROUND - 0.42; // snow, just under the baseplate
   ground.receiveShadow = true;
@@ -88,7 +89,7 @@
     const material = {};
     for (const f of C.FACES) {
       pictures[f] = window.RC.lovebirds.picture(f, '#' + STICKER[f].toString(16).padStart(6, '0'), renderer);
-      material[f] = new THREE.MeshStandardMaterial({ map: pictures[f].texture, roughness: 0.3, metalness: 0, envMapIntensity: 0.12 });
+      material[f] = new THREE.MeshStandardMaterial({ map: pictures[f].texture, roughness: 0.3, metalness: 0, envMapIntensity: L.SHEEN });
     }
     function sticker(row, col) {
       const g = new THREE.ShapeGeometry(outline, 6);
