@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const THREE = window.THREE;
-  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R, sound: Snd, festive: Fest } = window.RC;
+  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R, sound: Snd, festive: Fest, trainsound: TrainSnd, scenery: Sc } = window.RC;
   const D = R.DIM;
   const STICKER = { U: 0xf4f4f2, R: 0xc8102e, F: 0x009b48, D: 0xffd500, L: 0xff6a13, B: 0x0051ba };
   const BACKDROP = 0x16223f; // a winter night
@@ -59,6 +59,19 @@
   scene.add(robot.group);
   const festive = Fest.build(D.GROUND);
   scene.add(festive.group);
+  const trainSound = TrainSnd.createTrainSound();
+  const enginePlace = new THREE.Vector3(), engineOnScreen = new THREE.Vector3();
+  // Tell the train's sound where the train is; a whistle also lets off a burst of steam.
+  function soundTheTrain(dt) {
+    festive.train.position(enginePlace);
+    engineOnScreen.copy(enginePlace).project(camera);
+    const heard = trainSound.update({
+      output: sound.output(), travelled: festive.train.travelled, dt,
+      wheelRadius: Sc.TRAIN.driverRadius, loopRadius: Sc.TRACK.radius,
+      distance: camera.position.distanceTo(enginePlace), pan: TrainSnd.pan(engineOnScreen.x),
+    });
+    if (heard.tooted) festive.train.whistle();
+  }
   const sound = Snd.createEngine(window.AudioContext || window.webkitAudioContext);
 
   // --- the cube's view --------------------------------------------------------------------
@@ -455,6 +468,8 @@
       if (!machine.cube.isSolved()) throw new Error('the cube did not end up solved');
       setStatus('Solved in ' + best.moves.length + ' moves.');
       festive.cheer();
+      trainSound.toot(); // the train joins in
+      festive.train.whistle();
       robot.setGlyph('check');
       // A lap of honour, while on every face the pair of lovebirds come together.
       squareMiddles();
@@ -545,6 +560,7 @@
     robot.update();
     sound.update(j, dt);
     festive.update(Math.min(dt, 0.1), clock.elapsedTime);
+    soundTheTrain(dt);
     controls.update();
     renderer.render(scene, camera);
   });
@@ -554,7 +570,7 @@
     get machine() { return machine; },
     get busy() { return busy; },
     get together() { return together; },
-    robot, sound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
+    robot, sound, trainSound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
     idle: () => (busy ? new Promise((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
   };
 })();

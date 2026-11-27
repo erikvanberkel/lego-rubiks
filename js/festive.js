@@ -437,12 +437,13 @@
       litWindows(g, [-3.6], 6.3, 2.8, [1.7, 1.5]);
       g.add(at(box(4.4, 0.4, 6.2, 'snow', 0.1), -3.6, 8.0, 0));         // snow on the cab roof
       g.add(at(studs(4, 6, 'snow'), -3.6, 8.2, 0));
+      g.add(at(L.cyl(0.22, 0.7, 'gold', 'y', 10), -2.6, 8.5, 1.2));     // whistle
       const plough = box(1.7, 1.3, 5.0, 'red', 0.06);                    // cowcatcher
       plough.rotation.z = 0.5;
       g.add(at(plough, 6.0, 1.5, 0));
       g.add(at(L.cyl(0.5, 0.5, 'black', 'x', 14), 5.0, 6.9, 0));
       g.add(at(bulb(0.42, 0xfff2b0), 5.3, 6.9, 0));                      // headlamp
-      wheelsOn(g, [2.7, 0, -2.7], 1.25);
+      wheelsOn(g, [2.7, 0, -2.7], Sc.TRAIN.driverRadius);
       g.userData.chimney = new THREE.Vector3(3.7, 8.7, 0);
       return g;
     },
@@ -500,7 +501,22 @@
       puffs.push({ mesh, age: Infinity, vx: 0, vz: 0 });
     }
     let travelled = 0, sincePuff = 0, nextPuff = 0;
-    const chimney = new THREE.Vector3();
+    const spot = new THREE.Vector3();
+    // Let a puff go from a point on the engine; `spread` is how far it drifts sideways.
+    function emit(from, spread) {
+      const p = puffs[nextPuff++ % puffs.length];
+      engine.updateMatrix();
+      p.mesh.position.copy(spot.copy(from).applyMatrix4(engine.matrix));
+      p.age = 0;
+      p.vx = (Math.random() - 0.5) * spread;
+      p.vz = (Math.random() - 0.5) * spread;
+      p.mesh.visible = true;
+    }
+    // The whistle sits on the cab roof; when it blows, steam comes out in a burst.
+    const whistleAt = new THREE.Vector3(-2.6, 8.6, 1.2);
+    function whistle() {
+      for (let i = 0; i < 4; i++) emit(whistleAt, 3.2);
+    }
 
     function update(dt) {
       travelled += Sc.TRAIN.speed * dt;
@@ -513,13 +529,7 @@
       sincePuff += dt;
       if (sincePuff > 0.32) {
         sincePuff = 0;
-        const p = puffs[nextPuff++ % puffs.length];
-        engine.updateMatrix();
-        p.mesh.position.copy(chimney.copy(engine.userData.chimney).applyMatrix4(engine.matrix));
-        p.age = 0;
-        p.vx = (Math.random() - 0.5) * 0.8;
-        p.vz = (Math.random() - 0.5) * 0.8;
-        p.mesh.visible = true;
+        emit(engine.userData.chimney, 0.8);
       }
       for (const p of puffs) {
         if (p.age > 2.6) {
@@ -536,7 +546,12 @@
       }
     }
     update(0);
-    return { group: g, update };
+    return {
+      group: g, update, whistle,
+      get travelled() { return travelled; },
+      // Where the engine is, in the scene.
+      position: (target) => target.copy(engine.position),
+    };
   }
 
   // --- mountains -----------------------------------------------------------------------------
@@ -675,6 +690,7 @@
     let now = 0;
     return {
       group,
+      train: locomotive,
       update(dt, t) {
         now = t;
         update(dt, t);

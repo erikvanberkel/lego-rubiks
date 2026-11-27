@@ -30,6 +30,7 @@
   // `speed` is in studs per second.
   const TRAIN = {
     speed: 9, gap: 1.2,
+    driverRadius: 1.25, // the engine's driving wheels: the chuffs keep time with these
     cars: [{ kind: 'engine', length: 11 }, { kind: 'tender', length: 7 }, { kind: 'gifts', length: 9 }, { kind: 'coach', length: 11 }],
   };
 
