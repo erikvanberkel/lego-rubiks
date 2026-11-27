@@ -70,7 +70,10 @@
       wheelRadius: Sc.TRAIN.driverRadius, loopRadius: Sc.TRACK.radius,
       distance: camera.position.distanceTo(enginePlace), pan: TrainSnd.pan(engineOnScreen.x),
     });
-    if (heard.tooted) festive.train.whistle();
+    if (heard.tooted) {
+      festive.train.whistle();
+      whistleGlance();
+    }
   }
   const sound = Snd.createEngine(window.AudioContext || window.webkitAudioContext);
 
@@ -215,19 +218,78 @@
     const offset = new THREE.Vector3(Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift));
     return { position: target.clone().addScaledVector(offset, distance), target };
   })();
-  const currentView = () => ({ position: camera.position.clone(), target: controls.target.clone() });
+  // The camera keeps an eye on the train. The point it looks at is the point it would look
+  // at anyway (what dragging and the fly-ins set) plus a small lean towards the train (see
+  // camera.js). `lean.now` is the lean currently added to controls.target, `lean.aim` is
+  // where it is heading, and `lean.whistle` runs 0 to 1 through a whistle's extra glance.
+  const Follow = window.RC.camera;
+  const lean = { now: new THREE.Vector3(), aim: new THREE.Vector3(), whistle: 1 };
+  const CUBE_RADIUS = D.HALF * Math.sqrt(3);
+  const cubeCentre = new THREE.Vector3(0, D.HALF, 0);
+  const plain = new THREE.Vector3();
+  const lookingAt = (out) => out.copy(controls.target).sub(lean.now); // the view without the lean
+
+  const currentView = () => ({ position: camera.position.clone(), target: lookingAt(new THREE.Vector3()) });
   function setView(view) {
     camera.position.copy(view.position);
-    controls.target.copy(view.target);
+    controls.target.copy(view.target).add(lean.now);
   }
   // Dragging or zooming during a camera move means the viewer wants the camera back.
-  let viewerHasCamera = false;
-  controls.addEventListener('start', () => (viewerHasCamera = true));
+  let viewerHasCamera = false, dragging = false;
+  controls.addEventListener('start', () => {
+    viewerHasCamera = true;
+    dragging = true;
+  });
+  controls.addEventListener('end', () => (dragging = false));
+  // After a finale the view stays close in on the cube; this is where to pull back to.
+  let overview = null;
+
+  // Is the train in the picture? 1 if it is, 0 if it is out of it, in between across the
+  // edge. Judged by the view as it would be without the lean: otherwise leaning towards the
+  // train would itself decide whether the train counts as visible.
+  const probe = camera.clone(), seen = new THREE.Vector3();
+  function trainInView() {
+    probe.position.copy(camera.position);
+    probe.fov = camera.fov;
+    probe.aspect = camera.aspect;
+    probe.updateProjectionMatrix();
+    probe.lookAt(plain);
+    probe.updateMatrixWorld();
+    const inFront = seen.copy(enginePlace).applyMatrix4(probe.matrixWorldInverse).z < 0;
+    seen.copy(enginePlace).project(probe);
+    return Follow.inView(seen.x, seen.y, inFront);
+  }
+
+  // Once a frame: aim the lean at the train, as far as the cube's place in the picture
+  // allows, and ease towards it. While the viewer is dragging the aim is held still, so the
+  // view does not pull against their hand.
+  function stepLean(dt) {
+    lookingAt(plain);
+    if (!dragging) {
+      lean.whistle = Math.min(1, lean.whistle + dt / Follow.GLANCE.seconds);
+      const halfUp = (camera.fov * Math.PI) / 360;
+      const halfAcross = Math.atan(Math.tan(halfUp) * camera.aspect);
+      const fraction = Follow.followFraction({
+        distance: camera.position.distanceTo(plain),
+        halfFov: Math.min(halfUp, halfAcross),
+        // the cube, plus however far the view has been moved off it
+        radius: CUBE_RADIUS + plain.distanceTo(cubeCentre),
+        want: Follow.FOLLOW.fraction * (1 + Follow.FOLLOW.whistle * Follow.glanceAmount(lean.whistle)) * trainInView(),
+      });
+      lean.aim.fromArray(Follow.glanceOffset(camera.position.toArray(), plain.toArray(), enginePlace.toArray(), fraction));
+    }
+    lean.now.fromArray(Follow.approach(lean.now.toArray(), lean.aim.toArray(), dt, Follow.FOLLOW.ease));
+    controls.target.copy(plain).add(lean.now);
+  }
+  // A whistle draws the eye a little further for a moment.
+  function whistleGlance() {
+    lean.whistle = 0;
+  }
   function fly(from, to, seconds) {
     return tween(seconds, (e) => {
       if (viewerHasCamera) return;
       camera.position.lerpVectors(from.position, to.position, e);
-      controls.target.lerpVectors(from.target, to.target, e);
+      controls.target.lerpVectors(from.target, to.target, e).add(lean.now);
     });
   }
 
@@ -429,11 +491,15 @@
       ui.stats.textContent = '';
       setStatus('Scrambling…');
       robot.setGlyph('blank');
-      // The lovebirds go back to their own ends of the branch first.
-      if (together > 0) {
-        const was = together;
-        await tween(0.5, (e) => setTogether(was * (1 - e)), linear);
-      }
+      // First the lovebirds go back to their own ends of the branch. If the view is still
+      // close in on them from the last finale, it pulls back to where it was meanwhile,
+      // unless the viewer has moved the camera since.
+      const was = together;
+      const leaving = [];
+      if (was > 0) leaving.push(tween(0.5, (e) => setTogether(was * (1 - e)), linear));
+      if (overview && !viewerHasCamera) leaving.push(fly(currentView(), overview, 1.0));
+      overview = null;
+      await Promise.all(leaving);
       await tween(0.35, (e) => (cubeGroup.position.y = D.HALF + FLOAT * e));
       for (const move of C.randomScramble(25)) {
         await twistFree(move, 0.09);
@@ -497,24 +563,26 @@
       festive.train.whistle();
       robot.setGlyph('check');
       // The finale: move in close on the cube, let the lovebirds on every face come
-      // together, turn the cube once so each face goes past, then pull back to where the
-      // view was. If the viewer takes the camera at any point, it is theirs to keep.
+      // together, and turn the cube once so each face goes past. The view then stays on
+      // the birds; the next scramble pulls it back (see scramble). If the viewer takes the
+      // camera at any point, it is theirs to keep. Close in, there is no room to lean
+      // towards the train without losing part of the cube, so the lean fades out by itself.
       squareMiddles();
       const before = currentView();
       viewerHasCamera = false;
       try {
         await fly(before, CLOSE_UP, 1.3);
+        overview = before;
         await tween(2.6, setTogether, linear);
         const from = j.table;
         await tween(2.6, (e) => {
           j.table = from + e * Math.PI * 2;
           poseCube(turnOf(Y, e * Math.PI * 2));
         });
-        await tween(0.5, () => {});
-        if (!viewerHasCamera) await fly(currentView(), before, 1.3);
       } catch (err) {
         // Stopped part-way: put the view back at once.
         if (!viewerHasCamera) setView(before);
+        overview = null;
         throw err;
       }
       robot.setGlyph('tree');
@@ -597,6 +665,7 @@
     sound.update(j, dt);
     festive.update(Math.min(dt, 0.1), clock.elapsedTime);
     soundTheTrain(dt);
+    stepLean(Math.min(dt, 0.1));
     controls.update();
     renderer.render(scene, camera);
   });
@@ -606,6 +675,8 @@
     get machine() { return machine; },
     get busy() { return busy; },
     get together() { return together; },
+    get lean() { return lean.now.toArray(); },
+    whistleGlance,
     robot, sound, trainSound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
     idle: () => (busy ? new Promise((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
   };
