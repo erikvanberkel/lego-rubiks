@@ -171,3 +171,31 @@ test('the mountains tower over the robot, with snow on the heights and rock belo
   assert.ok(m.columns.some((c) => c.snow) && m.columns.some((c) => !c.snow));
   for (const c of m.columns) if (c.h >= tallest * 0.75) assert.equal(c.snow, true, 'a high column without snow');
 });
+
+// --- lamp posts ----------------------------------------------------------------------------------
+
+test('four lamp posts stand round the robot, one towards each corner, inside the railway', () => {
+  const lamps = ofKind('lamp');
+  assert.equal(lamps.length, 4);
+  const corners = lamps.map((l) => (l.at[0] > 0 ? 'right' : 'left') + ' ' + (l.at[1] > 0 ? 'front' : 'back')).sort();
+  assert.deepEqual(corners, ['left back', 'left front', 'right back', 'right front']);
+  const f = robotFootprint();
+  for (const l of lamps) {
+    assert.ok(distFromLoop(l.at[0], l.at[1]) < Sc.TRACK.radius - Sc.TRACK.width / 2);
+    // close enough to light the robot: within twenty studs of its footprint
+    const dx = Math.max(f.minX - l.at[0], 0, l.at[0] - f.maxX), dz = Math.max(f.minZ - l.at[1], 0, l.at[1] - f.maxZ);
+    assert.ok(Math.hypot(dx, dz) <= 20, 'lamp at ' + l.at + ' is ' + Math.hypot(dx, dz).toFixed(1) + ' away');
+  }
+});
+
+test('four floodlights sit on the baseplate, two in front of the robot and two behind', () => {
+  const floods = ofKind('flood');
+  assert.equal(floods.length, 4);
+  assert.equal(floods.filter((l) => l.at[1] > 0).length, 2);
+  assert.equal(floods.filter((l) => l.at[1] < 0).length, 2);
+  const f = robotFootprint();
+  for (const l of floods) {
+    assert.ok(l.at[0] > f.minX && l.at[0] < f.maxX, 'in line with the robot, so it lights the cube face on');
+    assert.ok(Math.abs(l.at[1]) < 20, 'and close by');
+  }
+});

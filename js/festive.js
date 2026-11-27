@@ -28,6 +28,80 @@
     return m;
   }
 
+  // --- lights ------------------------------------------------------------------------------
+  // The scene has no overall light. Everything is lit from where a light would really be:
+  // lamps round the robot, a lantern at each house, the train's own lights, a glow at the
+  // tree, and a little moonlight so the mountains can be made out.
+  //
+  // A point of light. `reach` is how far it carries; it falls away smoothly inside that.
+  const WARM = 0xffd9a0;
+  function glow(hex, strength, reach) {
+    return new THREE.PointLight(hex, strength, reach, 1.6);
+  }
+  // A beam from `from` aimed at `to`, both in the parent's own coordinates.
+  function beam(parent, from, to, hex, strength, reach, spread) {
+    const light = new THREE.SpotLight(hex, strength, reach, spread, 0.6, 1.2);
+    const aim = new THREE.Object3D();
+    aim.position.set(to[0], to[1], to[2]);
+    light.position.set(from[0], from[1], from[2]);
+    light.target = aim;
+    parent.add(light, aim);
+    return light;
+  }
+  // The casing of a lamp: a short black can with a glowing face, pointing from `from` to `to`.
+  function lampHead(parent, from, to) {
+    const head = new THREE.Group();
+    head.add(L.cyl(0.55, 0.9, 'black', 'z', 16));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.44, 16), new THREE.MeshBasicMaterial({ color: 0xfff1dc }));
+    face.position.z = 0.46;
+    head.add(face);
+    head.position.set(from[0], from[1], from[2]);
+    head.lookAt(to[0], to[1], to[2]);
+    parent.add(head);
+  }
+
+  // Lamp post: a black post with a glowing lantern on top.
+  function lampPost() {
+    const g = new THREE.Group();
+    g.add(at(L.cyl(0.5, 0.3, 'black', 'y', 14), 0, 0.15, 0));
+    g.add(at(L.cyl(0.17, 6.2, 'black', 'y', 10), 0, 3.3, 0));
+    g.add(at(box(1.0, 0.2, 1.0, 'black', 0.05), 0, 6.5, 0));
+    g.add(at(bulb(0.44, WARM), 0, 7.0, 0));
+    g.add(at(cone(0.05, 0.62, 0.5, 'black', 12), 0, 7.6, 0));
+    g.add(at(glow(WARM, 1.15, 46), 0, 7.0, 0));
+    return g;
+  }
+
+  // Floodlight on the ground, aimed at the cube. `to` is in the floodlight's own coordinates.
+  function floodlight(to) {
+    const g = new THREE.Group();
+    g.add(at(box(1.2, 0.3, 1.2, 'black', 0.05), 0, 0.15, 0));
+    lampHead(g, [0, 0.9, 0], to);
+    beam(g, [0, 0.9, 0], to, 0xfff1dc, 0.6, 60, 0.6); // gentle: two of these face each side of the cube
+    return g;
+  }
+
+  // Work lamps on the four top corners of the portal, aimed down at the cube. The front
+  // pair cast shadows.
+  function workLamps() {
+    const g = new THREE.Group();
+    const cube = [0, 3.6, 0];
+    for (const x of [-10.2, 10.2])
+      for (const z of [-2.9, 2.9]) {
+        const from = [x, 19.2, z];
+        lampHead(g, from, cube);
+        const light = beam(g, from, cube, 0xfff1dc, 1.1, 75, 0.62);
+        if (z > 0) {
+          light.castShadow = true;
+          light.shadow.mapSize.set(1024, 1024);
+          light.shadow.camera.near = 4;
+          light.shadow.camera.far = 80;
+          light.shadow.bias = -0.0006;
+        }
+      }
+    return g;
+  }
+
   // --- ground ------------------------------------------------------------------------------
   // White baseplate with a stud on every grid position; `top` is the height of the stud tops.
   function baseplate(top) {
@@ -78,6 +152,7 @@
     });
     const top = star(0.95, 0xffd23f);
     g.add(at(top, 0, 11.3, 0));
+    g.add(at(glow(0xffe2b0, 0.9, 30), 0, 6, 4.6));
     return g;
   }
 
@@ -368,6 +443,10 @@
     // Chimney, with a cap of snow.
     g.add(at(box(1.4, y - h + 1.6, 1.4, 'brick', 0.05), w / 2 - 1.7, h + (y - h + 1.6) / 2, -d / 4));
     g.add(at(box(1.8, 0.3, 1.8, 'snow', 0.08), w / 2 - 1.7, y + 1.75, -d / 4));
+    // A lantern by the door lights the front of the house and the snow before it.
+    g.add(at(box(0.5, 0.7, 0.5, 'black', 0.05), doorX + 1.35, 4.3, d / 2 + 0.3));
+    g.add(at(bulb(0.24, WARM), doorX + 1.35, 3.85, d / 2 + 0.3));
+    g.add(at(glow(0xffc680, 1.1, 30), doorX + 1.35, 4.2, d / 2 + 2.4));
     // A string of lights along the front eave.
     for (let x = -w / 2; x <= w / 2 + 0.01; x += 1.4) {
       const light = bulb(0.2, LIGHTS[Math.round(x / 1.4 + 20) % LIGHTS.length]);
@@ -443,6 +522,8 @@
       g.add(at(plough, 6.0, 1.5, 0));
       g.add(at(L.cyl(0.5, 0.5, 'black', 'x', 14), 5.0, 6.9, 0));
       g.add(at(bulb(0.42, 0xfff2b0), 5.3, 6.9, 0));                      // headlamp
+      beam(g, [5.6, 6.9, 0], [32, 0, 0], 0xfff0c0, 1.6, 60, 0.5);        // its beam down the track
+      g.add(at(glow(0xff9340, 0.9, 16), -3.6, 5.8, 0));                  // the firebox glowing in the cab
       wheelsOn(g, [2.7, 0, -2.7], Sc.TRAIN.driverRadius);
       g.userData.chimney = new THREE.Vector3(3.7, 8.7, 0);
       return g;
@@ -471,6 +552,7 @@
       g.add(at(box(10.4, 4.6, 5.6, 'red', 0.1), 0, 4.9, 0));
       g.add(at(box(10.45, 0.5, 5.65, 'gold', 0.05), 0, 3.5, 0));
       litWindows(g, [-3.6, -1.2, 1.2, 3.6], 5.6, 2.8, [1.5, 1.7]);
+      g.add(at(glow(WARM, 1.0, 24), 0, 5.6, 0));                         // the lights inside
       g.add(at(box(11, 0.5, 6.1, 'snow', 0.2), 0, 7.45, 0));
       g.add(at(studs(10, 4, 'snow'), 0, 7.7, 0));
       wheelsOn(g, [3.4, -3.4], 0.95);
@@ -589,6 +671,9 @@
     const g = new THREE.Group();
     const moon = new THREE.Mesh(new THREE.SphereGeometry(11, 28, 20), new THREE.MeshBasicMaterial({ color: 0xfff4cf, fog: false }));
     g.add(at(moon, -96, 84, -200));
+    // Moonlight: faint and blue, from where the moon is.
+    const moonlight = new THREE.DirectionalLight(0x9fb4e6, 0.22);
+    g.add(at(moonlight, -96, 84, -200));
     const N = 420, pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       // a point on the upper part of a big dome, the same every time
@@ -631,6 +716,8 @@
       else if (p.kind === 'snowman') obj = snowman();
       else if (p.kind === 'house') obj = house(p, twinkles);
       else if (p.kind === 'fir') obj = fir(p.size);
+      else if (p.kind === 'lamp') obj = lampPost();
+      else if (p.kind === 'flood') obj = floodlight([-p.at[0], 3.6 - floor, -p.at[1]]);
       else if (p.kind === 'present') {
         obj = present(p);
         if (p.on) y += heights[p.on];
@@ -648,6 +735,7 @@
     child.obj.add(at(present({ size: [1.9, 0.9, 0.9], wrap: 'gold', ribbon: 'red' }), 0, 2.45, 1.25));
 
     group.add(garland(twinkles));
+    group.add(workLamps());
     const snow = snowfall(floor);
     group.add(snow.points);
 

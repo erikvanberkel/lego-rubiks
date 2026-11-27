@@ -37,15 +37,8 @@
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.update();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xaab4be, 0.45));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-  sun.position.set(24, 48, 30);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 1, far: 220 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun);
+  // There is no overall light: the scene is lit by the lamps, lanterns and train lights
+  // that festive.js puts in it.
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(240, 72).rotateX(-Math.PI / 2),

@@ -72,6 +72,17 @@
     { kind: 'fir', at: [-6, -30], r: 2.4, size: 1.0 },
     { kind: 'fir', at: [12, -27], r: 2.2, size: 0.9 },
 
+    // Lamp posts round the robot, one towards each corner.
+    { kind: 'lamp', at: [-17, 22], r: 0.9 },
+    { kind: 'lamp', at: [19, 20], r: 0.9 },
+    { kind: 'lamp', at: [-20, -13], r: 0.9 },
+    { kind: 'lamp', at: [20, -19], r: 0.9 },
+    // Floodlights on the ground, aimed up at the cube from in front and behind.
+    { kind: 'flood', at: [-6, 16], r: 0.8 },
+    { kind: 'flood', at: [6, 16], r: 0.8 },
+    { kind: 'flood', at: [-6, -15], r: 0.8 },
+    { kind: 'flood', at: [6, -15], r: 0.8 },
+
     // Presents: size is [width, height, depth], then the wrapping and ribbon colours.
     { kind: 'present', id: 'p1', at: [17, -15.5], r: 1.6, size: [2.4, 1.8, 2.4], wrap: 'red', ribbon: 'white', turn: deg(20) },
     { kind: 'present', id: 'p2', at: [30.5, -5.5], r: 1.5, size: [2.6, 1.2, 1.8], wrap: 'green', ribbon: 'gold', turn: deg(-15) },
