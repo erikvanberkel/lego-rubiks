@@ -37,12 +37,12 @@
     const plate = L.mesh(new THREE.BoxGeometry(w, 0.2, d), 'snow', 0.55);
     plate.castShadow = false;
     g.add(at(plate, (b.min[0] + b.max[0]) / 2, top - 0.31, (b.min[1] + b.max[1]) / 2));
-    const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.3, 0.21, 10), L.mat('snow', 0.55), w * d);
+    const knobs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.3, 0.21, 8), L.mat('snow', 0.55), w * d);
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < w; i++)
-      for (let j = 0; j < d; j++) studs.setMatrixAt(i * d + j, m4.makeTranslation(b.min[0] + 0.5 + i, top - 0.105, b.min[1] + 0.5 + j));
-    studs.receiveShadow = true;
-    g.add(studs);
+      for (let j = 0; j < d; j++) knobs.setMatrixAt(i * d + j, m4.makeTranslation(b.min[0] + 0.5 + i, top - 0.105, b.min[1] + 0.5 + j));
+    knobs.receiveShadow = true;
+    g.add(knobs);
     return g;
   }
 
@@ -78,6 +78,22 @@
     });
     const top = star(0.95, 0xffd23f);
     g.add(at(top, 0, 11.3, 0));
+    return g;
+  }
+
+  // --- fir trees -----------------------------------------------------------------------------
+  // Four tiers of green with snow lying on the upper part of each. Nine studs tall at size 1.
+  function fir(size) {
+    const g = new THREE.Group();
+    g.add(at(L.cyl(0.5, 1.6, 'brown', 'y', 12), 0, 0.8, 0));
+    const tiers = [[0.5, 2.4, 3.0, 1.4], [0.4, 1.9, 2.8, 3.4], [0.25, 1.4, 2.6, 5.2], [0.02, 0.9, 2.4, 6.9]];
+    tiers.forEach(([rTop, rBottom, h, y0], i) => {
+      g.add(at(cone(rTop, rBottom, h, i % 2 ? 'green' : 'pine', 18), 0, y0 + h / 2, 0));
+      // snow: a thin white shell over the top 45% of the tier
+      const k = 0.45, rMid = rTop + (rBottom - rTop) * k;
+      g.add(at(cone(rTop + 0.05, rMid + 0.05, h * k, 'snow', 18), 0, y0 + h - (h * k) / 2 + 0.03, 0));
+    });
+    g.scale.setScalar(size);
     return g;
   }
 
@@ -297,6 +313,285 @@
     return { points, update };
   }
 
+  // --- studs ---------------------------------------------------------------------------------
+  // A block of n x m studs sitting on y = 0, centred on its origin. One draw call.
+  let studGeometry = null;
+  function studs(n, m, color) {
+    studGeometry = studGeometry || new THREE.CylinderGeometry(0.3, 0.3, 0.21, 8).translate(0, 0.105, 0);
+    const mesh = new THREE.InstancedMesh(studGeometry, L.mat(color), n * m);
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < m; k++) mesh.setMatrixAt(i * m + k, m4.makeTranslation(i - (n - 1) / 2, 0, k - (m - 1) / 2));
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // --- houses --------------------------------------------------------------------------------
+  // Brick walls, a door with a wreath, lit windows, and a snow-covered roof that rises in
+  // steps of plates the way a LEGO roof does. The front faces +z.
+  const WINDOW_GLOW = 0xffcc66;
+  function house(p, twinkles) {
+    const [w, h, d] = p.size;
+    const g = new THREE.Group();
+    g.add(at(box(w, h, d, p.wall, 0.06), 0, h / 2, 0));
+
+    const doorX = -w / 2 + 1.7;
+    g.add(at(box(2.6, 0.4, 1.0, 'lightGrey', 0.04), doorX, 0.2, d / 2 + 0.5));
+    g.add(at(box(1.9, 3.8, 0.24, 'brown', 0.04), doorX, 2.3, d / 2 + 0.06));
+    g.add(at(ball(0.13, 'gold', 0.3), doorX + 0.6, 2.2, d / 2 + 0.24));
+    const wreath = L.mesh(new THREE.TorusGeometry(0.42, 0.14, 8, 18), 'green', 0.8);
+    g.add(at(wreath, doorX, 3.3, d / 2 + 0.26));
+    g.add(at(ball(0.11, 'red', 0.3), doorX, 2.9, d / 2 + 0.36));
+
+    const glass = new THREE.MeshBasicMaterial({ color: WINDOW_GLOW });
+    const windowAt = (x, y, z, turn) => {
+      const win = new THREE.Group();
+      win.add(box(2.0, 2.0, 0.2, 'white', 0.04));
+      win.add(at(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), glass), 0, 0, 0.112));
+      win.add(at(box(0.14, 1.6, 0.06, 'white', 0.02), 0, 0, 0.14));
+      win.add(at(box(1.6, 0.14, 0.06, 'white', 0.02), 0, 0, 0.14));
+      win.add(at(box(2.3, 0.22, 0.5, 'snow', 0.05), 0, -1.1, 0.2)); // snow on the sill
+      win.rotation.y = turn;
+      g.add(at(win, x, y, z));
+    };
+    for (let x = doorX + 2.7; x <= w / 2 - 1.4; x += 2.7) windowAt(x, 3.2, d / 2 + 0.02, 0);
+    windowAt(w / 2 + 0.02, 3.2, 0, Math.PI / 2);
+    windowAt(-w / 2 - 0.02, 3.2, 0, -Math.PI / 2);
+
+    // Roof: each step is a course of wall topped by a slab of snow one stud wider all round.
+    let y = h, depth = d + 2;
+    for (; depth > 1.2; depth -= 2, y += 0.8) {
+      g.add(at(box(w, 0.8, Math.max(depth - 0.5, 0.6), p.wall, 0.04), 0, y + 0.4, 0));
+      g.add(at(box(w + 1.2, 0.3, depth, 'snow', 0.08), 0, y + 0.95, 0));
+      for (const s of depth > 2.5 ? [-1, 1] : [0]) g.add(at(studs(Math.round(w + 1), 1, 'snow'), 0, y + 1.1, s * (depth / 2 - 0.5)));
+    }
+    // Chimney, with a cap of snow.
+    g.add(at(box(1.4, y - h + 1.6, 1.4, 'brick', 0.05), w / 2 - 1.7, h + (y - h + 1.6) / 2, -d / 4));
+    g.add(at(box(1.8, 0.3, 1.8, 'snow', 0.08), w / 2 - 1.7, y + 1.75, -d / 4));
+    // A string of lights along the front eave.
+    for (let x = -w / 2; x <= w / 2 + 0.01; x += 1.4) {
+      const light = bulb(0.2, LIGHTS[Math.round(x / 1.4 + 20) % LIGHTS.length]);
+      twinkles.push(light);
+      g.add(at(light, x, h + 0.35, d / 2 + 1.05));
+    }
+    return g;
+  }
+
+  // --- railway -------------------------------------------------------------------------------
+  // A circle of track on the baseplate: sleepers lying on the studs, two rails on top.
+  const RAIL_TOP = 0.72; // above the stud tops
+  function railway(top) {
+    const g = new THREE.Group();
+    const [cx, cz] = Sc.TRACK.centre, R = Sc.TRACK.radius;
+    const n = 96;
+    const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(Sc.TRACK.width, 0.34, 1.3), L.mat('brown', 0.75), n);
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      sleepers.setMatrixAt(i, m4.makeRotationY(-a).setPosition(cx + R * Math.cos(a), top + 0.17, cz + R * Math.sin(a)));
+    }
+    sleepers.castShadow = true;
+    sleepers.receiveShadow = true;
+    g.add(sleepers);
+    for (const r of [R - Sc.TRACK.gauge / 2, R + Sc.TRACK.gauge / 2]) {
+      const rail = L.mesh(new THREE.TorusGeometry(r, 0.19, 5, 200).rotateX(Math.PI / 2), 'rail', 0.45);
+      g.add(at(rail, cx, top + 0.34 + 0.19, cz));
+    }
+    return g;
+  }
+
+  // --- train ---------------------------------------------------------------------------------
+  // Each car is built facing along +x with y = 0 at the top of the rails. userData.wheels
+  // lists its wheels (with their radius) so they can be turned as it rolls.
+  function wheelsOn(g, xs, r) {
+    g.userData.wheels = g.userData.wheels || [];
+    for (const x of xs)
+      for (const s of [-1, 1]) {
+        const wheel = new THREE.Group();
+        wheel.add(L.cyl(r, 0.5, 'red', 'z', 20));
+        wheel.add(at(L.cyl(r * 0.28, 0.56, 'black', 'z', 10), r * 0.55, 0, 0)); // so the turning shows
+        g.add(at(wheel, x, r, s * 2.5));
+        g.userData.wheels.push({ wheel, r });
+      }
+  }
+  function litWindows(g, xs, y, halfWidth, size) {
+    const glass = new THREE.MeshBasicMaterial({ color: WINDOW_GLOW });
+    for (const x of xs)
+      for (const s of [-1, 1]) {
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]), glass);
+        pane.rotation.y = s > 0 ? 0 : Math.PI;
+        g.add(at(pane, x, y, s * (halfWidth + 0.012)));
+      }
+  }
+  const CARS = {
+    engine() {
+      const g = new THREE.Group();
+      g.add(at(box(11, 0.8, 5.2, 'black', 0.06), 0, 2.2, 0));
+      g.add(at(L.cyl(2.0, 6.4, 'green', 'x', 26), 1.7, 4.6, 0));        // boiler
+      g.add(at(L.cyl(2.08, 0.5, 'black', 'x', 26), 4.9, 4.6, 0));       // smokebox
+      g.add(at(L.cyl(2.06, 0.35, 'gold', 'x', 26), 0.2, 4.6, 0));
+      g.add(at(L.cyl(0.62, 2.0, 'black', 'y', 16), 3.7, 7.3, 0));       // chimney
+      g.add(at(L.cyl(0.86, 0.4, 'black', 'y', 16), 3.7, 8.3, 0));
+      g.add(at(ball(0.75, 'gold', 0.3), 1.3, 6.7, 0));                   // dome
+      g.add(at(box(3.6, 5.2, 5.6, 'red', 0.08), -3.6, 5.2, 0));         // cab
+      litWindows(g, [-3.6], 6.3, 2.8, [1.7, 1.5]);
+      g.add(at(box(4.4, 0.4, 6.2, 'snow', 0.1), -3.6, 8.0, 0));         // snow on the cab roof
+      g.add(at(studs(4, 6, 'snow'), -3.6, 8.2, 0));
+      const plough = box(1.7, 1.3, 5.0, 'red', 0.06);                    // cowcatcher
+      plough.rotation.z = 0.5;
+      g.add(at(plough, 6.0, 1.5, 0));
+      g.add(at(L.cyl(0.5, 0.5, 'black', 'x', 14), 5.0, 6.9, 0));
+      g.add(at(bulb(0.42, 0xfff2b0), 5.3, 6.9, 0));                      // headlamp
+      wheelsOn(g, [2.7, 0, -2.7], 1.25);
+      g.userData.chimney = new THREE.Vector3(3.7, 8.7, 0);
+      return g;
+    },
+    tender() {
+      const g = new THREE.Group();
+      g.add(at(box(7, 0.8, 5.2, 'black', 0.06), 0, 2.2, 0));
+      g.add(at(box(6.4, 2.8, 5.4, 'green', 0.08), 0, 4.0, 0));
+      for (let i = 0; i < 9; i++) g.add(at(ball(0.62, 'black', 0.6), (i % 3) * 1.7 - 1.7, 5.45 + (i % 2) * 0.12, ((i / 3) | 0) * 1.5 - 1.5));
+      wheelsOn(g, [1.9, -1.9], 0.95);
+      return g;
+    },
+    gifts() {
+      const g = new THREE.Group();
+      g.add(at(box(9, 0.8, 5.2, 'black', 0.06), 0, 2.2, 0));
+      for (const s of [-1, 1]) g.add(at(box(9, 0.9, 0.4, 'red', 0.05), 0, 3.05, s * 2.4));
+      for (const s of [-1, 1]) g.add(at(box(0.4, 0.9, 5.2, 'red', 0.05), s * 4.3, 3.05, 0));
+      const cargo = [[-2.7, 'green', 'gold', 2.2], [0.1, 'blue', 'white', 1.6], [2.7, 'white', 'red', 2.0]];
+      for (const [x, wrap, ribbon, size] of cargo) g.add(at(present({ size: [size, size * 0.8, size], wrap, ribbon, turn: x }), x, 2.6, 0));
+      wheelsOn(g, [2.8, -2.8], 0.95);
+      return g;
+    },
+    coach() {
+      const g = new THREE.Group();
+      g.add(at(box(11, 0.8, 5.2, 'black', 0.06), 0, 2.2, 0));
+      g.add(at(box(10.4, 4.6, 5.6, 'red', 0.1), 0, 4.9, 0));
+      g.add(at(box(10.45, 0.5, 5.65, 'gold', 0.05), 0, 3.5, 0));
+      litWindows(g, [-3.6, -1.2, 1.2, 3.6], 5.6, 2.8, [1.5, 1.7]);
+      g.add(at(box(11, 0.5, 6.1, 'snow', 0.2), 0, 7.45, 0));
+      g.add(at(studs(10, 4, 'snow'), 0, 7.7, 0));
+      wheelsOn(g, [3.4, -3.4], 0.95);
+      return g;
+    },
+  };
+
+  // The train runs round the loop; returns the group and a function to move it on.
+  function train(top) {
+    const g = new THREE.Group();
+    const [cx, cz] = Sc.TRACK.centre, R = Sc.TRACK.radius;
+    let behind = 0;
+    const cars = Sc.TRAIN.cars.map((spec, i, all) => {
+      if (i) behind += all[i - 1].length / 2 + Sc.TRAIN.gap + spec.length / 2;
+      const car = CARS[spec.kind]();
+      g.add(car);
+      return { car, behind };
+    });
+    const engine = cars[0].car;
+
+    // Smoke: a pool of puffs that rise from the chimney, swell and fade.
+    const puffs = [];
+    const puffGeometry = new THREE.SphereGeometry(1, 10, 8);
+    for (let i = 0; i < 14; i++) {
+      const mesh = new THREE.Mesh(puffGeometry, new THREE.MeshBasicMaterial({ color: 0xf2f5f8, transparent: true, opacity: 0, depthWrite: false }));
+      mesh.visible = false;
+      g.add(mesh);
+      puffs.push({ mesh, age: Infinity, vx: 0, vz: 0 });
+    }
+    let travelled = 0, sincePuff = 0, nextPuff = 0;
+    const chimney = new THREE.Vector3();
+
+    function update(dt) {
+      travelled += Sc.TRAIN.speed * dt;
+      for (const { car, behind } of cars) {
+        const a = (travelled - behind) / R;
+        car.position.set(cx + R * Math.cos(a), top + RAIL_TOP, cz + R * Math.sin(a));
+        car.rotation.y = -(a + Math.PI / 2);
+        for (const { wheel, r } of car.userData.wheels) wheel.rotation.z = -travelled / r;
+      }
+      sincePuff += dt;
+      if (sincePuff > 0.32) {
+        sincePuff = 0;
+        const p = puffs[nextPuff++ % puffs.length];
+        engine.updateMatrix();
+        p.mesh.position.copy(chimney.copy(engine.userData.chimney).applyMatrix4(engine.matrix));
+        p.age = 0;
+        p.vx = (Math.random() - 0.5) * 0.8;
+        p.vz = (Math.random() - 0.5) * 0.8;
+        p.mesh.visible = true;
+      }
+      for (const p of puffs) {
+        if (p.age > 2.6) {
+          p.mesh.visible = false;
+          continue;
+        }
+        p.age += dt;
+        const k = p.age / 2.6;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += (3.4 - 1.8 * k) * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(0.55 + 1.5 * k);
+        p.mesh.material.opacity = 0.75 * (1 - k) * (1 - k);
+      }
+    }
+    update(0);
+    return { group: g, update };
+  }
+
+  // --- mountains -----------------------------------------------------------------------------
+  // Every column is one tall box; the nearer ones get their studs. All in two draw calls.
+  function mountainRange(floor) {
+    const g = new THREE.Group();
+    const range = Sc.mountains();
+    const [cx, cz] = Sc.TRACK.centre;
+    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, envMapIntensity: 0.1 });
+    const rock = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, range.columns.length);
+    const near = range.columns.filter((c) => Math.hypot(c.x - cx, c.z - cz) < 100);
+    const perColumn = range.column * range.column;
+    studGeometry = studGeometry || new THREE.CylinderGeometry(0.3, 0.3, 0.21, 8).translate(0, 0.105, 0);
+    const knobs = new THREE.InstancedMesh(studGeometry, material, near.length * perColumn);
+    const m4 = new THREE.Matrix4(), colour = new THREE.Color();
+    const tint = (c) => colour.setHex(c.snow ? 0xf1f5f9 : c.shade > 0.5 ? 0x7d858c : 0x676e75);
+    range.columns.forEach((c, i) => {
+      rock.setMatrixAt(i, m4.makeScale(range.column, c.h, range.column).setPosition(c.x, floor + c.h / 2, c.z));
+      rock.setColorAt(i, tint(c));
+    });
+    near.forEach((c, i) => {
+      tint(c);
+      for (let k = 0; k < perColumn; k++) {
+        const x = c.x - range.column / 2 + 0.5 + (k % range.column), z = c.z - range.column / 2 + 0.5 + ((k / range.column) | 0);
+        knobs.setMatrixAt(i * perColumn + k, m4.makeTranslation(x, floor + c.h, z));
+        knobs.setColorAt(i * perColumn + k, colour);
+      }
+    });
+    g.add(rock, knobs);
+    return g;
+  }
+
+  // --- sky -----------------------------------------------------------------------------------
+  function sky() {
+    const g = new THREE.Group();
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(11, 28, 20), new THREE.MeshBasicMaterial({ color: 0xfff4cf, fog: false }));
+    g.add(at(moon, -96, 84, -200));
+    const N = 420, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      // a point on the upper part of a big dome, the same every time
+      const u = (Math.sin(i * 12.9898) * 43758.5453) % 1, v = (Math.sin(i * 78.233) * 12543.123) % 1;
+      const a = Math.abs(u) * Math.PI * 2, up = 0.12 + 0.88 * Math.abs(v);
+      const flat = Math.sqrt(1 - up * up);
+      pos[i * 3] = 285 * flat * Math.cos(a);
+      pos[i * 3 + 1] = 285 * up;
+      pos[i * 3 + 2] = 285 * flat * Math.sin(a);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+    stars.frustumCulled = false;
+    g.add(stars);
+    return g;
+  }
+
   // --- putting it together -----------------------------------------------------------------------
   // `ground` is the height the robot's feet stand at.
   function build(ground) {
@@ -304,13 +599,23 @@
     const twinkles = [];
     const floor = ground - 0.21; // the baseplate's surface, between the studs
     group.add(baseplate(ground));
+    group.add(railway(ground));
+    const locomotive = train(ground);
+    group.add(locomotive.group);
+    group.add(mountainRange(ground - 0.42));
+    group.add(sky());
 
     const heights = {};
     const figures = [];
+    const plate = Sc.BASEPLATE;
     for (const p of Sc.PROPS) {
-      let obj, y = floor;
+      // Things beyond the edge of the baseplate stand on the snow, a little lower.
+      const onPlate = p.at[0] > plate.min[0] && p.at[0] < plate.max[0] && p.at[1] > plate.min[1] && p.at[1] < plate.max[1];
+      let obj, y = onPlate ? floor : ground - 0.42;
       if (p.kind === 'tree') obj = tree(twinkles);
       else if (p.kind === 'snowman') obj = snowman();
+      else if (p.kind === 'house') obj = house(p, twinkles);
+      else if (p.kind === 'fir') obj = fir(p.size);
       else if (p.kind === 'present') {
         obj = present(p);
         if (p.on) y += heights[p.on];
@@ -335,6 +640,7 @@
     const dim = new THREE.Color();
     function update(dt, t) {
       snow.update(dt, t);
+      locomotive.update(dt);
       twinkles.forEach((light, i) => {
         const on = 0.55 + 0.45 * Math.sin(t * 3.1 + i * 2.4);
         light.material.color.copy(dim.copy(light.userData.glow).multiplyScalar(0.35 + 0.65 * on));

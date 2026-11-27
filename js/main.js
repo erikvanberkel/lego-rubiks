@@ -27,13 +27,13 @@
   // The near plane is as far out as the closest zoom allows: depth precision, and with it
   // the ability to tell nearly touching surfaces apart, improves in proportion.
   const camera = new THREE.PerspectiveCamera(34, 1, 3, 500);
-  camera.position.set(50, 25, 80);
+  camera.position.set(56, 27, 90);
   const controls = new THREE.OrbitControls(camera, canvas);
   controls.target.set(0.5, 4.5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 22;
-  controls.maxDistance = 150;
+  controls.maxDistance = 190;
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.update();
 
@@ -42,7 +42,7 @@
   sun.position.set(24, 48, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 160 });
+  Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 1, far: 220 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   scene.add(sun);

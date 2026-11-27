@@ -35,9 +35,11 @@ test('the scene has a tree, presents, a snowman and three minifigures, one of th
   assert.deepEqual(figures.map((f) => f.who).sort(), ['child', 'elf', 'santa']);
 });
 
-test('everything stands on the baseplate', () => {
+test('everything inside the railway loop stands on the baseplate', () => {
   const b = Sc.BASEPLATE;
-  for (const p of props) {
+  const inside = props.filter((p) => Math.hypot(p.at[0] - Sc.TRACK.centre[0], p.at[1] - Sc.TRACK.centre[1]) < Sc.TRACK.radius);
+  assert.ok(inside.length >= 10);
+  for (const p of inside) {
     assert.ok(p.at[0] - p.r >= b.min[0] && p.at[0] + p.r <= b.max[0], p.kind + ' x ' + p.at);
     assert.ok(p.at[1] - p.r >= b.min[1] && p.at[1] + p.r <= b.max[1], p.kind + ' z ' + p.at);
   }
@@ -81,4 +83,91 @@ test('the minifigures face the robot, so they are watching it work', () => {
 test('the festive palette swaps the robot to Christmas colours', () => {
   assert.equal(Sc.PALETTE.yellow, 'red');
   assert.equal(Sc.PALETTE.blue, 'green');
+});
+
+// --- village, railway and mountains -----------------------------------------------------------
+
+const distFromLoop = (x, z) => Math.hypot(x - Sc.TRACK.centre[0], z - Sc.TRACK.centre[1]);
+
+test('there is a village of at least four houses, in different colours', () => {
+  const houses = ofKind('house');
+  assert.ok(houses.length >= 4);
+  assert.ok(new Set(houses.map((h) => h.wall)).size >= 3);
+  for (const h of houses) assert.ok(h.size[0] >= 6 && h.size[1] >= 5, 'big enough for a minifigure to live in');
+});
+
+test('the railway is a loop on the baseplate that goes right round the robot', () => {
+  const t = Sc.TRACK, b = Sc.BASEPLATE, half = t.width / 2;
+  assert.equal(t.radius, 40, 'the radius of standard LEGO curved track');
+  assert.ok(t.centre[0] - t.radius - half >= b.min[0] && t.centre[0] + t.radius + half <= b.max[0]);
+  assert.ok(t.centre[1] - t.radius - half >= b.min[1] && t.centre[1] + t.radius + half <= b.max[1]);
+  const f = robotFootprint();
+  for (const [x, z] of [[f.minX, f.minZ], [f.minX, f.maxZ], [f.maxX, f.minZ], [f.maxX, f.maxZ]])
+    assert.ok(distFromLoop(x, z) < t.radius - half - 1.5, 'robot corner ' + x + ', ' + z);
+});
+
+test('nothing stands on the track: everything is clear inside the loop or clear outside it', () => {
+  const inner = Sc.TRACK.radius - Sc.TRACK.width / 2, outer = Sc.TRACK.radius + Sc.TRACK.width / 2;
+  for (const p of props) {
+    const d = distFromLoop(p.at[0], p.at[1]);
+    assert.ok(d + p.r <= inner - 0.5 || d - p.r >= outer + 0.5, p.kind + ' ' + (p.who || p.id || '') + ' at ' + p.at);
+  }
+});
+
+test('the houses all stand outside the loop, so the train runs between them and the robot', () => {
+  const outer = Sc.TRACK.radius + Sc.TRACK.width / 2;
+  for (const h of ofKind('house')) assert.ok(distFromLoop(h.at[0], h.at[1]) - h.r >= outer + 0.5, h.id + ' at ' + h.at);
+});
+
+test('there are fir trees, most of them out among the houses', () => {
+  const firs = ofKind('fir');
+  assert.ok(firs.length >= 10, 'firs: ' + firs.length);
+  const outside = firs.filter((f) => distFromLoop(f.at[0], f.at[1]) > Sc.TRACK.radius);
+  assert.ok(outside.length >= 7);
+  assert.ok(new Set(firs.map((f) => f.size)).size >= 3, 'in a mix of sizes');
+});
+
+test('what stands outside the loop keeps to the back and sides, and stops short of the mountains', () => {
+  const range = Sc.mountains();
+  const foot = Math.min(...range.columns.map((c) => distFromLoop(c.x, c.z) - range.column / 2));
+  for (const p of props) {
+    const d = distFromLoop(p.at[0], p.at[1]);
+    if (d < Sc.TRACK.radius) continue;
+    assert.ok(p.at[1] <= 12, p.kind + ' at ' + p.at + ' would stand between the viewer and the robot');
+    assert.ok(d + p.r <= foot - 1, p.kind + ' at ' + p.at + ' is in the mountains');
+  }
+});
+
+test('the train is an engine pulling at least three wagons, and is much shorter than the loop', () => {
+  assert.equal(Sc.TRAIN.cars[0].kind, 'engine');
+  assert.ok(Sc.TRAIN.cars.length >= 4);
+  const length = Sc.TRAIN.cars.reduce((sum, c) => sum + c.length + Sc.TRAIN.gap, 0);
+  assert.ok(length < (2 * Math.PI * Sc.TRACK.radius) / 4);
+  for (const c of Sc.TRAIN.cars) assert.ok(c.length <= 12, 'short enough for the curve');
+});
+
+test('the mountains are the same every time, built in whole brick steps', () => {
+  const a = Sc.mountains(), b = Sc.mountains();
+  assert.deepEqual(a, b);
+  assert.ok(a.columns.length > 200, 'columns: ' + a.columns.length);
+  for (const c of a.columns) {
+    const steps = c.h / a.step;
+    assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9 && steps >= 1, 'height ' + c.h);
+  }
+});
+
+test('the mountains stand well beyond the railway, behind and beside the scene, never in front', () => {
+  const m = Sc.mountains();
+  for (const c of m.columns) {
+    assert.ok(distFromLoop(c.x, c.z) >= Sc.TRACK.radius + 28, 'too close: ' + c.x + ', ' + c.z);
+    assert.ok(c.z <= 45, 'in front of the scene: ' + c.x + ', ' + c.z);
+  }
+});
+
+test('the mountains tower over the robot, with snow on the heights and rock below', () => {
+  const m = Sc.mountains();
+  const tallest = Math.max(...m.columns.map((c) => c.h));
+  assert.ok(tallest >= 45, 'tallest ' + tallest);
+  assert.ok(m.columns.some((c) => c.snow) && m.columns.some((c) => !c.snow));
+  for (const c of m.columns) if (c.h >= tallest * 0.75) assert.equal(c.snow, true, 'a high column without snow');
 });

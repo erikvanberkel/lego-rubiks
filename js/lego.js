@@ -13,7 +13,7 @@
     pin: 0x17181b, longPin: 0x1f63b5, hole: 0x2a2d31,
     // For the Christmas scene.
     green: 0x237841, leaf: 0x3f8f3a, brown: 0x5c3a21, skin: 0xf5cd2f, snow: 0xf1f5f9,
-    gold: 0xd9a521, orange: 0xf57d20, wire: 0x163d24,
+    gold: 0xd9a521, orange: 0xf57d20, wire: 0x163d24, tan: 0xd9bb7b, brick: 0x8a3324, rail: 0x4a4f55, pine: 0x1d5c33,
   };
   const AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const v3 = (a) => new THREE.Vector3(...(AXIS[a] || a));
