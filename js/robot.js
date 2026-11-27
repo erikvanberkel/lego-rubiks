@@ -17,6 +17,8 @@
   const THREE = root.THREE;
   const L = root.RC.lego;
   const B = root.RC.build;
+  // Seasonal colours, if a scene is loaded: it maps one part colour to another.
+  const PALETTE = (root.RC.scenery && root.RC.scenery.PALETTE) || {};
 
   const { model, dims } = B.robot();
   const pins = B.validate(model).pins;
@@ -61,6 +63,7 @@
     L: ['10000', '10000', '10000', '10000', '11111'],
     B: ['11110', '10001', '11110', '10001', '11110'],
     smile: ['00000', '01010', '00000', '10001', '01110'],
+    tree: ['00100', '01110', '11111', '00100', '00100'],
     eye: ['00000', '01110', '11011', '01110', '00000'],
     think: ['01110', '10001', '00110', '00000', '00100'],
     check: ['00000', '00001', '00010', '10100', '01000'],
@@ -73,6 +76,7 @@
 
   // One part from the list, as a Three.js object placed on its assembly's grid.
   function draw(part, refs) {
+    part = Object.assign({}, part, { color: PALETTE[part.color] || part.color });
     const m = part.meta;
     const at = (obj, p) => {
       obj.position.set(p[0], p[1], p[2]);
@@ -189,7 +193,7 @@
     }
 
     update();
-    setGlyph('smile');
+    setGlyph('tree');
     return { group: top, joints, update, sensorPosition, setGlyph, setSensorLight };
   }
 

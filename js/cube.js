@@ -71,6 +71,18 @@
       }
   const faceletIndex = (pos, n) => FACELET_INDEX[key(pos) + '|' + faceOfNormal(n)];
 
+  // For laying a picture across a face: which way is right (u) and up (v) when the face is
+  // seen from outside, with n pointing out of it. Derived from the reading order above.
+  function faceFrame(face) {
+    const mid = GRID[face](1, 1), right = GRID[face](1, 2), top = GRID[face](0, 1);
+    return { u: right.map((x, i) => x - mid[i]), v: top.map((x, i) => x - mid[i]), n: NORMAL[face] };
+  }
+  // Which tile of its face's picture the sticker at a (home) position is: row 0 is the top.
+  function tileOf(pos, n) {
+    const i = faceletIndex(pos, n);
+    return { face: FACES[(i / 9) | 0], row: ((i % 9) / 3) | 0, col: i % 3 };
+  }
+
   // --- the cube ---------------------------------------------------------------------
   class PhysCube {
     constructor() {
@@ -126,6 +138,18 @@
     isSolved() {
       return this.facelets() === SOLVED;
     }
+
+    // How far a face's centre piece is turned from the way it started: the number of
+    // anticlockwise quarter turns, seen from outside (0 to 3). Colours cannot show this,
+    // but a picture on the face can, so a cube may be "solved" with centres still turned.
+    centreTurns(face) {
+      const n = NORMAL[face];
+      const centre = this.cubies.find((q) => key(q.home) === key(n));
+      const { u } = faceFrame(face);
+      const now = key(mulVec(centre.rot, u));
+      for (let j = 0; j < 4; j++) if (key(mulVec(rot(n, j), u)) === now) return j;
+      throw new Error('The ' + face + ' centre is not square to its face');
+    }
   }
 
   // --- move notation -----------------------------------------------------------------
@@ -157,7 +181,7 @@
 
   return {
     FACES, NORMAL, SOLVED, IDENTITY, FACELETS,
-    mul, mulVec, transpose, dot, rot, key, faceOfNormal, faceletIndex,
+    mul, mulVec, transpose, dot, rot, key, faceOfNormal, faceletIndex, faceFrame, tileOf,
     PhysCube, parseMoves, formatMove, formatMoves, randomScramble,
   };
 });
