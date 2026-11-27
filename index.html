@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Twisty: a brick-built robot that solves a Rubik's cube</title>
+<title>Twisty: a brick-built robot that solves a Rubik's cube, Christmas edition</title>
 <style>
   :root {
     --ink: #1d2127;
     --muted: #5d6670;
     --line: rgba(29, 33, 39, 0.12);
     --card: rgba(255, 255, 255, 0.86);
-    --yellow: #f5c400;
-    --backdrop: #dde4ea;
+    --accent: #c5281c;
+    --accent-edge: #9d1f15;
+    --backdrop: #16223f;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -31,7 +32,7 @@
     box-shadow: 0 10px 30px rgba(30, 45, 60, 0.16);
   }
   h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-  h1 b { display: inline-block; padding: 0 7px 1px; margin-right: 2px; border-radius: 5px; background: var(--yellow); }
+  h1 b { display: inline-block; padding: 0 7px 1px; margin-right: 2px; border-radius: 5px; background: var(--accent); color: #fff; }
   .tagline { margin: 2px 0 14px; color: var(--muted); font-size: 13px; }
 
   .buttons { display: flex; gap: 8px; }
@@ -41,7 +42,7 @@
   }
   button:hover { border-color: rgba(29, 33, 39, 0.3); }
   button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #0c6bb0; outline-offset: 2px; }
-  button.primary { background: var(--yellow); border-color: #d9ad00; }
+  button.primary { background: var(--accent); border-color: var(--accent-edge); color: #fff; }
   #stop { display: none; background: var(--ink); color: #fff; border-color: var(--ink); }
   .busy #stop { display: block; }
   .busy #scramble, .busy #solve { display: none; }
@@ -94,7 +95,7 @@
 
 <section class="panel">
   <h1><b>Twisty</b></h1>
-  <p class="tagline">A brick-built robot that solves a Rubik's cube.</p>
+  <p class="tagline">A brick-built robot that solves a Rubik's cube, in Santa's workshop.</p>
 
   <div class="buttons">
     <button id="scramble" type="button">Scramble</button>
@@ -141,7 +142,9 @@
 <script src="js/sim.js"></script>
 <script src="js/planner.js"></script>
 <script src="js/build.js"></script>
+<script src="js/scenery.js"></script>
 <script src="js/lego.js"></script>
+<script src="js/festive.js"></script>
 <script src="js/robot.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/main.js"></script>

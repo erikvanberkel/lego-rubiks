@@ -2,10 +2,11 @@
 (function () {
   'use strict';
   const THREE = window.THREE;
-  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R, sound: Snd } = window.RC;
+  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R, sound: Snd, festive: Fest } = window.RC;
   const D = R.DIM;
   const STICKER = { U: 0xf4f4f2, R: 0xc8102e, F: 0x009b48, D: 0xffd500, L: 0xff6a13, B: 0x0051ba };
-  const BACKDROP = 0xdde4ea;
+  const BACKDROP = 0x16223f; // a winter night
+  const SNOW = 0xe9eff5;
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
   // --- scene ----------------------------------------------------------------------------
@@ -20,15 +21,15 @@
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BACKDROP);
-  scene.fog = new THREE.Fog(BACKDROP, 110, 240);
+  scene.fog = new THREE.Fog(BACKDROP, 120, 300);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 
   // The near plane is as far out as the closest zoom allows: depth precision, and with it
   // the ability to tell nearly touching surfaces apart, improves in proportion.
   const camera = new THREE.PerspectiveCamera(34, 1, 3, 500);
-  camera.position.set(46, 27, 70);
+  camera.position.set(50, 25, 80);
   const controls = new THREE.OrbitControls(camera, canvas);
-  controls.target.set(1.5, 5, 0);
+  controls.target.set(0.5, 4.5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 22;
@@ -41,21 +42,23 @@
   sun.position.set(24, 48, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
+  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 160 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   scene.add(sun);
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(240, 72).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: BACKDROP, roughness: 0.95, metalness: 0, envMapIntensity: 0.12 })
+    new THREE.MeshStandardMaterial({ color: SNOW, roughness: 0.95, metalness: 0, envMapIntensity: 0.12 })
   );
-  ground.position.y = D.GROUND;
+  ground.position.y = D.GROUND - 0.42; // snow, just under the baseplate
   ground.receiveShadow = true;
   scene.add(ground);
 
   const robot = R.build();
   scene.add(robot.group);
+  const festive = Fest.build(D.GROUND);
+  scene.add(festive.group);
   const sound = Snd.createEngine(window.AudioContext || window.webkitAudioContext);
 
   // --- the cube's view --------------------------------------------------------------------
@@ -326,7 +329,7 @@
         setStatus('Something went wrong: ' + err.message);
       } else {
         setStatus('Stopped.');
-        robot.setGlyph('smile');
+        robot.setGlyph('tree');
       }
     } finally {
       home();
@@ -349,7 +352,7 @@
       }
       await tween(0.35, (e) => (cubeGroup.position.y = D.HALF + FLOAT * (1 - e)));
       setStatus('Scrambled. Press Solve.');
-      robot.setGlyph('smile');
+      robot.setGlyph('tree');
     });
   }
 
@@ -399,13 +402,14 @@
 
       if (!machine.cube.isSolved()) throw new Error('the cube did not end up solved');
       setStatus('Solved in ' + best.moves.length + ' moves.');
+      festive.cheer();
       robot.setGlyph('check');
       const from = j.table;
       await tween(1.6, (e) => {
         j.table = from + e * Math.PI * 2;
         poseCube(turnOf(Y, e * Math.PI * 2));
       });
-      robot.setGlyph('smile');
+      robot.setGlyph('tree');
     });
   }
 
@@ -452,6 +456,7 @@
     stepTweens(Math.min(dt, 0.1));
     robot.update();
     sound.update(j, dt);
+    festive.update(Math.min(dt, 0.1), clock.elapsedTime);
     controls.update();
     renderer.render(scene, camera);
   });

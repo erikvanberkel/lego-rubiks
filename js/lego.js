@@ -11,6 +11,9 @@
     black: 0x1c1e22, darkGrey: 0x5a6168, lightGrey: 0xa7adb1, white: 0xf1f2f0,
     yellow: 0xf5c400, red: 0xc5281c, blue: 0x0c6bb0, azure: 0x38b4d6, rubber: 0x121214,
     pin: 0x17181b, longPin: 0x1f63b5, hole: 0x2a2d31,
+    // For the Christmas scene.
+    green: 0x237841, leaf: 0x3f8f3a, brown: 0x5c3a21, skin: 0xf5cd2f, snow: 0xf1f5f9,
+    gold: 0xd9a521, orange: 0xf57d20, wire: 0x163d24,
   };
   const AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const v3 = (a) => new THREE.Vector3(...(AXIS[a] || a));
@@ -319,7 +322,7 @@
 
   root.RC = root.RC || {};
   root.RC.lego = {
-    COLORS, mat, mesh, basis, perpendicular, rbox, rboxGeometry, cyl, beam, axle, pin, gear, rack,
+    COLORS, mat, mesh, basis, perpendicular, extrude, rbox, rboxGeometry, cyl, beam, axle, pin, gear, rack,
     motorBody, motorDisc, hub, sensor, wheel, bush, roundedRect,
   };
 })(window);
