@@ -71,19 +71,34 @@
   const cubieMeshes = (function buildCubies() {
     const s = D.CUBIE;
     const body = L.rboxGeometry(s - 0.04, s - 0.04, s - 0.04, 0.22, 0.14);
-    const sticker = new THREE.ShapeGeometry(L.roundedRect(s - 0.36, s - 0.36, 0.26), 6);
-    const forward = new THREE.Vector3(0, 0, 1);
+    // Each face carries one picture (a pair of lovebirds) spread over its nine stickers:
+    // a sticker shows the tile of the picture that belongs to its home position.
+    const outline = L.roundedRect(s - 0.36, s - 0.36, 0.26);
+    const picture = {};
+    for (const f of C.FACES)
+      picture[f] = new THREE.MeshStandardMaterial({
+        map: window.RC.lovebirds.texture(f, '#' + STICKER[f].toString(16).padStart(6, '0'), renderer),
+        roughness: 0.3, metalness: 0, envMapIntensity: 0.12,
+      });
+    function sticker(row, col) {
+      const g = new THREE.ShapeGeometry(outline, 6);
+      const p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) uv.setXY(i, (col + 0.5 + p.getX(i) / s) / 3, (2 - row + 0.5 + p.getY(i) / s) / 3);
+      return g;
+    }
     return machine.cube.cubies.map((cubie) => {
       const g = new THREE.Group();
       g.add(L.mesh(body, 0x15161a, 0.5));
       for (const f of C.FACES) {
-        const n = C.NORMAL[f];
+        const { u, v, n } = C.faceFrame(f);
         if (C.dot(cubie.home, n) !== 1) continue;
-        const m = L.mesh(sticker, STICKER[f], 0.28);
-        m.castShadow = false;
+        const tile = C.tileOf(cubie.home, n);
+        const m = new THREE.Mesh(sticker(tile.row, tile.col), picture[f]);
+        m.receiveShadow = true;
         const dir = new THREE.Vector3(...n);
         m.position.copy(dir).multiplyScalar(s / 2 - 0.012);
-        m.quaternion.setFromUnitVectors(forward, dir);
+        // Turn the sticker so the picture's right and up match the face's.
+        m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...u), new THREE.Vector3(...v), dir));
         g.add(m);
       }
       cubeGroup.add(g);
@@ -381,7 +396,8 @@
       robot.setGlyph('think');
       await tween(0.3, () => {});
       const found = S.solve(facelets, { timeMs: 300 });
-      const best = P.pickBest(found.solutions, machine.O, machine.grip);
+      // Finish with the cube upright, so the pictures on its faces end the right way up.
+      const best = P.pickBest(found.solutions, machine.O, machine.grip, { upright: true });
       showSolution(best.moves);
       ui.stats.textContent =
         best.moves.length + ' turns · ' + best.ops.length + ' robot actions · ' + Math.round(best.time) + ' s at 1×';

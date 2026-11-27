@@ -95,3 +95,68 @@ test('rot gives right-handed quarter turns about an axis', () => {
   assert.deepEqual(C.mulVec(C.rot([0, -1, 0], 1), [0, 0, 1]), [-1, 0, 0]);
   assert.deepEqual(C.mul(C.rot([1, 0, 0], 2), C.rot([1, 0, 0], 2)), C.IDENTITY);
 });
+
+// --- laying a picture across a face -------------------------------------------------------
+
+test('each face has a frame: right and up as seen from outside, and outwards', () => {
+  // "+ 0" turns a negative zero into a plain zero, which strict equality tells apart.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]].map((x) => x + 0);
+  for (const f of C.FACES) {
+    const { u, v, n } = C.faceFrame(f);
+    assert.deepEqual(n, C.NORMAL[f]);
+    assert.deepEqual(cross(u, v), n, f + ': right x up must point out of the face');
+  }
+  assert.deepEqual(C.faceFrame('F'), { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] });
+  assert.deepEqual(C.faceFrame('U').v, [0, 0, -1], 'on top, up the picture is away from the viewer');
+});
+
+test('the frame agrees with the reading order of the stickers', () => {
+  C.FACELETS.forEach((facelet, i) => {
+    const { u, v, n } = C.faceFrame(facelet.face);
+    const row = ((i % 9) / 3) | 0, col = i % 3;
+    const expected = [0, 1, 2].map((k) => n[k] + u[k] * (col - 1) + v[k] * (1 - row));
+    assert.deepEqual(facelet.pos, expected, 'sticker ' + i);
+  });
+});
+
+test('tileOf says which row and column of the picture a sticker is, top left first', () => {
+  assert.deepEqual(C.tileOf([-1, 1, 1], [0, 0, 1]), { face: 'F', row: 0, col: 0 });
+  assert.deepEqual(C.tileOf([1, -1, 1], [0, 0, 1]), { face: 'F', row: 2, col: 2 });
+  assert.deepEqual(C.tileOf([0, 1, 0], [0, 1, 0]), { face: 'U', row: 1, col: 1 });
+  assert.deepEqual(C.tileOf([1, 1, 1], [1, 0, 0]), { face: 'R', row: 0, col: 0 });
+});
+
+// --- how far a centre piece is turned --------------------------------------------------------
+
+test('on a new cube no centre is turned', () => {
+  const c = new C.PhysCube();
+  for (const f of C.FACES) assert.equal(c.centreTurns(f), 0, f);
+});
+
+test('turning a face turns its centre with it, and only its own', () => {
+  for (const f of C.FACES) {
+    const c = new C.PhysCube();
+    c.move(f, 1); // one clockwise quarter turn is three anticlockwise ones
+    assert.equal(c.centreTurns(f), 3, f);
+    for (const other of C.FACES) if (other !== f) assert.equal(c.centreTurns(other), 0, f + ' moved ' + other);
+    c.move(f, 1);
+    assert.equal(c.centreTurns(f), 2, f + ' twice');
+    c.move(f, 2);
+    assert.equal(c.centreTurns(f), 0, f + ' four times');
+  }
+});
+
+test('a cube can be solved and still have its centres turned', () => {
+  // A well-known sequence that puts every piece back but leaves the top centre half turned.
+  const c = new C.PhysCube().applyMoves("U R L U2 R' L' U R L U2 R' L'");
+  assert.equal(c.isSolved(), true);
+  assert.equal(c.centreTurns('U'), 2);
+  for (const f of 'RFDLB') assert.equal(c.centreTurns(f), 0, f);
+});
+
+test('centre turns add up over a sequence of moves', () => {
+  const c = new C.PhysCube().applyMoves("R U2 F' R R D L2 B' U'");
+  // clockwise quarter turns per face: R 3, U 2 + 3 = 5, F 3, D 1, L 2, B 3
+  const clockwise = { R: 3, U: 5, F: 3, D: 1, L: 2, B: 3 };
+  for (const f of C.FACES) assert.equal(c.centreTurns(f), (4 - (clockwise[f] % 4)) % 4, f);
+});

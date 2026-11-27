@@ -65,7 +65,8 @@
       via.push(prev);
     }
     const down = mats.map((m) => C.faceOfNormal(C.mulVec(C.transpose(m), [0, -1, 0])));
-    G = { mats, index, N, dist, via, down };
+    const up = mats.map((m) => C.faceOfNormal(C.mulVec(C.transpose(m), [0, 1, 0])));
+    G = { mats, index, N, dist, via, down, up };
     return G;
   }
 
@@ -76,8 +77,10 @@
   }
 
   // moves: [{face, k}], O: current orientation matrix, grip: is the claw closed now.
-  // Returns { ops, time }. The plan always finishes with the claw open.
-  function plan(moves, O, grip) {
+  // Returns { ops, time }. The plan always finishes with the claw open; with
+  // opts.upright it also finishes with the cube's top face on top, so that pictures on the
+  // side faces end the right way up.
+  function plan(moves, O, grip, opts) {
     const g = graph();
     const start = g.index[O.join()] * 2 + (grip ? 1 : 0);
     // layers[i] maps pose -> { cost, prev } for "move i has just been made in this pose".
@@ -99,12 +102,17 @@
       layers.push(next);
       layer = next;
     }
-    // Finish with the claw open, facing whichever way is cheapest.
+    // Finish with the claw open: facing whichever way is cheapest, or upright if asked.
+    const upright = opts && opts.upright;
     let end = null;
     for (const [s, v] of layer) {
-      const n = s & ~1;
-      const c = v.cost + g.dist[s][n];
-      if (!end || c < end.cost - 1e-12) end = { cost: c, from: s, to: n };
+      const targets = [];
+      if (upright) g.up.forEach((face, o) => face === 'U' && targets.push(o * 2));
+      else targets.push(s & ~1);
+      for (const n of targets) {
+        const c = v.cost + g.dist[s][n];
+        if (!end || c < end.cost - 1e-12) end = { cost: c, from: s, to: n };
+      }
     }
     const segments = [pathOps(g, end.from, end.to)];
     let at = end.from;
@@ -120,10 +128,10 @@
   }
 
   // Of several solutions, the one this robot finishes soonest.
-  function pickBest(solutions, O, grip) {
+  function pickBest(solutions, O, grip, opts) {
     let best = null;
     for (const moves of solutions) {
-      const p = plan(moves, O, grip);
+      const p = plan(moves, O, grip, opts);
       if (!best || p.time < best.time - 1e-12) best = { moves, ops: p.ops, time: p.time };
     }
     return best;

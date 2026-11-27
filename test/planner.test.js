@@ -97,3 +97,48 @@ test('scanning needs the claw open', () => {
   m.apply({ type: 'grip', closed: true });
   assert.throws(() => m.apply({ type: 'scan' }), /open/);
 });
+
+// --- finishing upright, so pictures on the cube end the right way up -------------------------
+
+test('asked to finish upright, the plan ends with the top face on top and the claw open', () => {
+  const rng = rngFrom(31);
+  for (let i = 0; i < 20; i++) {
+    const m = new Machine();
+    m.apply({ type: 'grip', closed: true });
+    m.apply({ type: 'flip', q: rng() < 0.5 ? 1 : 2 });
+    const moves = C.randomScramble(20, rng);
+    const { ops } = P.plan(moves, m.O, m.grip, { upright: true });
+    run(m, ops);
+    assert.equal(m.cube.facelets(), new C.PhysCube().applyMoves(moves).facelets());
+    assert.equal(m.faceAt([0, 1, 0]), 'U', 'run ' + i);
+    assert.equal(m.grip, false);
+  }
+});
+
+test('finishing upright never costs less than finishing any way up, and its time still adds up', () => {
+  const moves = C.parseMoves("R U F' D2 L B");
+  const m = new Machine();
+  const free = P.plan(moves, m.O, m.grip);
+  const upright = P.plan(moves, m.O, m.grip, { upright: true });
+  assert.ok(upright.time >= free.time - 1e-9);
+  const sum = upright.ops.reduce((t, op) => t + P.duration(op), 0);
+  assert.ok(Math.abs(sum - upright.time) < 1e-9);
+});
+
+test('with no moves to make, finishing upright just stands the cube up', () => {
+  const m = new Machine();
+  m.apply({ type: 'grip', closed: true });
+  m.apply({ type: 'flip', q: 1 });
+  m.apply({ type: 'grip', closed: false });
+  const { ops } = P.plan([], m.O, m.grip, { upright: true });
+  run(m, ops);
+  assert.equal(m.faceAt([0, 1, 0]), 'U');
+  assert.equal(types(ops), 'grip+ flip-1 grip-');
+});
+
+test('pickBest passes the upright wish on', () => {
+  const m = new Machine();
+  const pick = P.pickBest([C.parseMoves('F R')], m.O, m.grip, { upright: true });
+  run(m, pick.ops);
+  assert.equal(m.faceAt([0, 1, 0]), 'U');
+});
