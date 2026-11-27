@@ -395,7 +395,7 @@
   const $ = (id) => document.getElementById(id);
   const ui = {
     scramble: $('scramble'), solve: $('solve'), stop: $('stop'), speed: $('speed'), speedLabel: $('speedLabel'),
-    scan: $('scan'), sound: $('sound'), status: $('status'), moves: $('moves'), net: $('net'), stats: $('stats'),
+    scan: $('scan'), sound: $('sound'), occlusion: $('occlusion'), status: $('status'), moves: $('moves'), net: $('net'), stats: $('stats'),
   };
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
   let busy = false;
@@ -598,6 +598,7 @@
   ui.stop.addEventListener('click', stop);
   ui.speed.addEventListener('input', () => setSpeed(SPEEDS[+ui.speed.value]));
   ui.sound.addEventListener('change', () => sound.setEnabled(ui.sound.checked));
+  ui.occlusion.addEventListener('change', () => (occlusion.on = ui.occlusion.checked));
 
   // Hiding the panel: the Hide button puts it away, leaving a small Controls button in its
   // place; the H key does either. The choice is remembered for the next visit.
@@ -639,9 +640,57 @@
   setStatus('Scrambled and ready. Press Solve.');
   setTimeout(() => S.init(), 300); // build the solver tables while the page is idle
 
+  // --- ambient occlusion ---------------------------------------------------------------------
+  // Creases and contact points get darker: under studs, between beams, where things stand
+  // on the snow. It is done on the finished picture: the scene is drawn once normally and
+  // once as surface directions, and wherever nearby surfaces crowd a point, that point is
+  // shaded. Distances are in studs: `kernelRadius` is how far round a point to look.
+  // (`minDistance` and `maxDistance` are in the pass's own units, a fraction of the
+  // camera's depth range: here about a tenth of a stud to four studs.)
+  const occlusion = (() => {
+    // Half-float targets: the night scene is mostly dark tones, which 8 bits would band.
+    const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+    const pass = new THREE.SSAOPass(scene, camera, 1, 1);
+    pass.kernelRadius = 1.6;
+    pass.minDistance = 0.0002;
+    pass.maxDistance = 0.008;
+    pass.beautyRenderTarget.texture.type = THREE.HalfFloatType;
+    // Two things are not surfaces and must not be shaded or cast shade. The sky: as it
+    // comes, the pass darkens empty sky by about half, stars and all. And anything
+    // see-through, which here is the train's smoke: the pass draws it as solid, even the
+    // puffs that have faded out.
+    pass.ssaoMaterial.fragmentShader = pass.ssaoMaterial.fragmentShader.replace(
+      'vec3( 1.0 - occlusion )',
+      'vec3( depth >= 1.0 ? 1.0 : 1.0 - occlusion )'
+    );
+    const hideDots = pass.overrideVisibility;
+    pass.overrideVisibility = function () {
+      hideDots.call(this);
+      scene.traverse((o) => { if (o.isMesh && o.material.transparent) o.visible = false; });
+    };
+    composer.addPass(pass);
+    // Drawing through a composer skips the renderer's own colour conversion and edge
+    // smoothing, so both are done here as the last two steps.
+    composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+    // (The smoothing asks for the sharpest copy of the picture with a number some graphics
+    // drivers warn about and clamp to -16; asking for -16 outright is the same thing.)
+    const smoothing = new THREE.ShaderPass(Object.assign({}, THREE.FXAAShader, {
+      fragmentShader: THREE.FXAAShader.fragmentShader.split('-100.0').join('-16.0'),
+    }));
+    composer.addPass(smoothing);
+    function setSize(w, h) {
+      const ratio = renderer.getPixelRatio();
+      composer.setPixelRatio(ratio);
+      composer.setSize(w, h);
+      smoothing.material.uniforms.resolution.value.set(1 / (w * ratio), 1 / (h * ratio));
+    }
+    return { composer, pass, setSize, on: true };
+  })();
+
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
+    occlusion.setSize(w, h);
     camera.aspect = w / h;
     // Pull back on narrow screens so the whole robot stays in view.
     camera.fov = w / h < 1 ? 50 : 34;
@@ -660,7 +709,8 @@
     soundTheTrain(dt);
     stepLean(Math.min(dt, 0.1));
     controls.update();
-    renderer.render(scene, camera);
+    if (occlusion.on) occlusion.composer.render();
+    else renderer.render(scene, camera);
   });
 
   // For poking at from the console and for automated checks.
@@ -670,7 +720,7 @@
     get together() { return together; },
     get lean() { return lean.now.toArray(); },
     whistleGlance,
-    robot, sound, trainSound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
+    robot, sound, trainSound, scene, camera, renderer, controls, occlusion, scramble, solve, stop, setSpeed,
     idle: () => (busy ? new Promise((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
   };
 })();

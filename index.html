@@ -130,6 +130,7 @@
   </div>
   <label class="check"><input id="scan" type="checkbox" checked> Scan the cube with the colour sensor first</label>
   <label class="check"><input id="sound" type="checkbox" checked> Sound: motors and the train</label>
+  <label class="check"><input id="occlusion" type="checkbox" checked> Shade creases and corners (ambient occlusion)</label>
 
   <p id="status" role="status" aria-live="polite"></p>
   <p id="stats"></p>
@@ -157,6 +158,15 @@
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
 <script src="vendor/RoomEnvironment.js"></script>
+<script src="vendor/post/CopyShader.js"></script>
+<script src="vendor/post/EffectComposer.js"></script>
+<script src="vendor/post/ShaderPass.js"></script>
+<script src="vendor/post/MaskPass.js"></script>
+<script src="vendor/post/SimplexNoise.js"></script>
+<script src="vendor/post/SSAOShader.js"></script>
+<script src="vendor/post/SSAOPass.js"></script>
+<script src="vendor/post/GammaCorrectionShader.js"></script>
+<script src="vendor/post/FXAAShader.js"></script>
 <script src="js/cube.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/sim.js"></script>
