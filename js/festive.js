@@ -193,8 +193,10 @@
   // --- minifigures -----------------------------------------------------------------------------
   // About five studs tall, standing on y = 0 and facing +z. Arms hang from groups at the
   // shoulders so they can be raised: userData.arms is [the one on +x, the one on -x].
+  // What a figure looks like comes from scenery.js.
   function minifig(look) {
     const g = new THREE.Group();
+    const skin = look.skin || 'skin';
     for (const s of [-1, 1]) {
       g.add(at(box(0.92, 1.5, 0.98, look.legs), s * 0.5, 0.75, 0));
       g.add(at(box(0.92, 0.5, 0.36, look.legs), s * 0.5, 0.25, 0.62)); // toe
@@ -215,7 +217,7 @@
       const upper = L.mesh(new THREE.CylinderGeometry(0.25, 0.27, 1.25, 12), look.arms);
       upper.rotation.z = s * 0.16;
       arm.add(at(upper, s * 0.13, -0.55, 0.06));
-      arm.add(at(L.cyl(0.26, 0.38, look.hands || 'skin', 'y', 12), s * 0.22, -1.3, 0.1));
+      arm.add(at(L.cyl(0.26, 0.38, look.hands || skin, 'y', 12), s * 0.22, -1.3, 0.1));
       g.add(at(arm, s * 0.92, 3.36, 0));
       return arm;
     });
@@ -223,9 +225,9 @@
     // Head: a rounded cylinder with a stud on top, eyes and a smile.
     const profile = [[0, 0], [0.5, 0], [0.62, 0.12], [0.62, 0.93], [0.5, 1.05], [0, 1.05]].map(([x, y]) => new THREE.Vector2(x, y));
     const head = new THREE.Group();
-    head.add(L.cyl(0.36, 0.14, 'skin', 'y', 16));
-    head.add(at(L.mesh(new THREE.LatheGeometry(profile, 28), 'skin'), 0, 0.07, 0));
-    head.add(at(L.cyl(0.3, 0.2, 'skin', 'y', 14), 0, 1.2, 0));
+    head.add(L.cyl(0.36, 0.14, skin, 'y', 16));
+    head.add(at(L.mesh(new THREE.LatheGeometry(profile, 28), skin), 0, 0.07, 0));
+    head.add(at(L.cyl(0.3, 0.2, skin, 'y', 14), 0, 1.2, 0));
     const ink = new THREE.MeshBasicMaterial({ color: 0x15161a });
     for (const s of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), ink);
@@ -262,6 +264,18 @@
       band.rotation.x = Math.PI / 2;
       head.add(at(band, 0, 0.9, 0));
       head.add(at(ball(0.2, 'white', 0.8), 0, 1.6, 0));
+    } else if (look.hair) {
+      // Hair: a cap over the top of the head, and a band round the back and sides that
+      // leaves the face clear. A bob comes down to the shoulders.
+      const top = 0.82;
+      const cap = L.mesh(new THREE.SphereGeometry(0.72, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), look.hair, 0.7);
+      cap.scale.y = 0.9;
+      head.add(at(cap, 0, top, 0));
+      const bob = look.hairStyle === 'bob';
+      const low = bob ? -0.08 : 0.45;  // how far down it comes
+      const face = bob ? 1.05 : 1.25;  // the gap left for the face: this angle either side of straight ahead
+      const band = [[0.6, low], [0.72, low], [0.72, top], [0.6, top]].map(([x, y]) => new THREE.Vector2(x, y));
+      head.add(L.mesh(new THREE.LatheGeometry(band, 22, face, Math.PI * 2 - 2 * face), look.hair, 0.7));
     }
     if (look.scarf) {
       const scarf = L.mesh(new THREE.TorusGeometry(0.5, 0.15, 8, 20), look.scarf, 0.8);
@@ -273,12 +287,6 @@
     g.userData = { arms, head };
     return g;
   }
-
-  const LOOKS = {
-    santa: { legs: 'red', hips: 'black', torso: 'red', arms: 'red', hands: 'white', trim: 'white', buckle: 'gold', hat: 'santa', beard: true },
-    elf: { legs: 'green', hips: 'red', torso: 'green', arms: 'green', buckle: 'gold', hat: 'elf' },
-    child: { legs: 'darkGrey', hips: 'darkGrey', torso: 'blue', arms: 'blue', hat: 'beanie', hatColor: 'red', scarf: 'red' },
-  };
 
   // --- snowman ---------------------------------------------------------------------------------
   function snowman() {
@@ -723,8 +731,8 @@
         if (p.on) y += heights[p.on];
         heights[p.id] = p.size[1];
       } else if (p.kind === 'minifig') {
-        obj = minifig(LOOKS[p.who]);
-        figures.push({ who: p.who, obj, y, phase: figures.length * 1.7 });
+        obj = minifig(Sc.LOOKS[p.who]);
+        figures.push({ who: p.who, pose: Sc.LOOKS[p.who].pose, obj, y, phase: figures.length * 1.7 });
       }
       obj.position.set(p.at[0], y, p.at[1]);
       if (p.facing !== undefined) obj.rotation.y = p.facing;
@@ -765,9 +773,19 @@
           } else if (f.who === 'elf') {
             right.rotation.set(-0.9 + s * 0.12, 0, 0); // busy hands
             left.rotation.set(-0.9 - s * 0.12, 0, 0);
-          } else {
+          } else if (f.who === 'child') {
             right.rotation.set(-1.15, 0, -0.12); // holding the present
             left.rotation.set(-1.15, 0, 0.12);
+          } else if (f.pose === 'point') {
+            right.rotation.set(-1.35 + s * 0.05, 0, 0); // pointing at the robot
+            left.rotation.set(0, 0, 0);
+          } else if (f.pose === 'clap') {
+            const apart = 0.12 + 0.2 * (0.5 + 0.5 * s);
+            right.rotation.set(-1.1, 0, -apart);
+            left.rotation.set(-1.1, 0, apart);
+          } else {
+            right.rotation.set(s * 0.06, 0, 0); // arms at their sides
+            left.rotation.set(-s * 0.06, 0, 0);
           }
         }
         f.obj.userData.head.rotation.y = Math.sin(t * 0.7 + f.phase) * 0.18;

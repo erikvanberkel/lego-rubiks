@@ -26,13 +26,34 @@ function robotFootprint() {
 const props = Sc.PROPS;
 const ofKind = (kind) => props.filter((p) => p.kind === kind);
 
-test('the scene has a tree, presents, a snowman and three minifigures, one of them Santa', () => {
+test('the scene has a tree, presents, a snowman and eight minifigures, one of them Santa', () => {
   assert.equal(ofKind('tree').length, 1);
   assert.ok(ofKind('present').length >= 5);
   assert.equal(ofKind('snowman').length, 1);
   const figures = ofKind('minifig');
-  assert.equal(figures.length, 3);
-  assert.deepEqual(figures.map((f) => f.who).sort(), ['child', 'elf', 'santa']);
+  assert.equal(figures.length, 8);
+  for (const who of ['child', 'elf', 'santa']) assert.equal(figures.filter((f) => f.who === who).length, 1, who);
+  for (const f of figures) assert.ok(Sc.LOOKS[f.who], 'there is a look for ' + f.who);
+});
+
+// Santa, the elf and the child are classic yellow minifigures. The five guests have skin
+// colours: light nougat, nougat and medium brown.
+test('five guests have come to watch: one Thai, one Black and three white, two of the white ones bald', () => {
+  const cast = ['child', 'elf', 'santa'];
+  const guests = ofKind('minifig').filter((f) => !cast.includes(f.who)).map((f) => Sc.LOOKS[f.who]);
+  assert.equal(guests.length, 5);
+  const withSkin = (skin) => guests.filter((g) => g.skin === skin);
+  assert.equal(withSkin('nougat').length, 1);
+  assert.equal(withSkin('mediumBrown').length, 1);
+  assert.equal(withSkin('lightNougat').length, 3);
+  const bald = guests.filter((g) => !g.hair);
+  assert.equal(bald.length, 2);
+  for (const g of bald) {
+    assert.equal(g.skin, 'lightNougat');
+    assert.equal(g.hat, undefined, 'no hat, or nobody could tell');
+  }
+  // no two guests are dressed alike
+  assert.equal(new Set(guests.map((g) => g.torso + ' ' + g.legs)).size, 5);
 });
 
 test('everything inside the railway loop stands on the baseplate', () => {
