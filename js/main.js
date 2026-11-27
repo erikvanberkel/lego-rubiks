@@ -425,6 +425,37 @@
   ui.stop.addEventListener('click', stop);
   ui.speed.addEventListener('input', () => setSpeed(SPEEDS[+ui.speed.value]));
   ui.sound.addEventListener('change', () => sound.setEnabled(ui.sound.checked));
+
+  // Hiding the panel: the Hide button puts it away, leaving a small Controls button in its
+  // place; the H key does either. The choice is remembered for the next visit.
+  const PANEL_KEY = 'twisty.panelHidden';
+  const showPanel = $('showPanel'), hidePanel = $('hidePanel');
+  function setPanelHidden(hidden, moveFocus) {
+    document.body.classList.toggle('panel-hidden', hidden);
+    showPanel.setAttribute('aria-expanded', String(!hidden));
+    hidePanel.setAttribute('aria-expanded', String(!hidden));
+    try {
+      localStorage.setItem(PANEL_KEY, hidden ? '1' : '');
+    } catch (e) {
+      // Storage can be unavailable (private browsing, file pages); the panel still works.
+    }
+    // Keep keyboard users where the action is: on whichever button is now showing.
+    if (moveFocus) (hidden ? showPanel : hidePanel).focus();
+  }
+  hidePanel.addEventListener('click', () => setPanelHidden(true, true));
+  showPanel.addEventListener('click', () => setPanelHidden(false, true));
+  document.addEventListener('keydown', (event) => {
+    if (event.key.toLowerCase() !== 'h' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) && event.target.type !== 'range' && event.target.type !== 'checkbox') return;
+    setPanelHidden(!document.body.classList.contains('panel-hidden'), true);
+  });
+  let wasHidden = false;
+  try {
+    wasHidden = localStorage.getItem(PANEL_KEY) === '1';
+  } catch (e) {
+    wasHidden = false;
+  }
+  setPanelHidden(wasHidden, false);
   // Browsers keep audio locked until the first click or key press.
   for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => sound.unlock());
 

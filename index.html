@@ -30,6 +30,21 @@
     border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 14px;
     box-shadow: 0 10px 30px rgba(30, 45, 60, 0.16);
   }
+  /* The panel can be put away to see the whole scene, and brought back with the small
+     button that takes its place (or the H key). */
+  .panel-hidden .panel { display: none; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-toggle {
+    flex: none; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: transparent; color: var(--muted);
+  }
+  .panel-toggle:hover { color: var(--ink); }
+  #showPanel {
+    display: none; position: fixed; top: 16px; left: 16px; padding: 7px 13px; font-size: 13px;
+    background: var(--card); color: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-color: rgba(255, 255, 255, 0.7); box-shadow: 0 6px 18px rgba(30, 45, 60, 0.18);
+  }
+  .panel-hidden #showPanel { display: block; }
   h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
   h1 b { display: inline-block; padding: 0 7px 1px; margin-right: 2px; border-radius: 5px; background: var(--yellow); }
   .tagline { margin: 2px 0 14px; color: var(--muted); font-size: 13px; }
@@ -92,8 +107,13 @@
 <body>
 <canvas id="scene" aria-label="3D view of the robot. Drag to look around."></canvas>
 
-<section class="panel">
-  <h1><b>Twisty</b></h1>
+<button id="showPanel" type="button" class="panel-toggle" aria-controls="panel" aria-expanded="false" title="Show the controls (H)">Controls</button>
+
+<section class="panel" id="panel" aria-label="Controls">
+  <div class="panel-head">
+    <h1><b>Twisty</b></h1>
+    <button id="hidePanel" type="button" class="panel-toggle" aria-controls="panel" aria-expanded="true" title="Hide the controls (H)">Hide</button>
+  </div>
   <p class="tagline">A brick-built robot that solves a Rubik's cube.</p>
 
   <div class="buttons">
@@ -131,7 +151,7 @@
   </details>
 </section>
 
-<p class="hint">Drag to orbit · scroll to zoom · right-drag to pan</p>
+<p class="hint">Drag to orbit · scroll to zoom · right-drag to pan · H hides the controls</p>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
