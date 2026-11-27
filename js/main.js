@@ -32,7 +32,7 @@
   controls.target.set(0.5, 4.5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 22;
+  controls.minDistance = 16;
   controls.maxDistance = 190;
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.update();
@@ -204,6 +204,31 @@
   function abortTweens() {
     for (const tw of Array.from(seq.tweens)) tw.reject(new Abort());
     seq.tweens.clear();
+  }
+
+  // --- moving the camera ----------------------------------------------------------------------
+  // A view is where the camera is and what it looks at. The close-up looks at the cube from
+  // the front, a little to the right and above, where no part of the robot is in the way.
+  const CLOSE_UP = (() => {
+    const target = new THREE.Vector3(0, D.HALF + 0.2, 0);
+    const turn = (20 * Math.PI) / 180, lift = (22 * Math.PI) / 180, distance = 23;
+    const offset = new THREE.Vector3(Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift));
+    return { position: target.clone().addScaledVector(offset, distance), target };
+  })();
+  const currentView = () => ({ position: camera.position.clone(), target: controls.target.clone() });
+  function setView(view) {
+    camera.position.copy(view.position);
+    controls.target.copy(view.target);
+  }
+  // Dragging or zooming during a camera move means the viewer wants the camera back.
+  let viewerHasCamera = false;
+  controls.addEventListener('start', () => (viewerHasCamera = true));
+  function fly(from, to, seconds) {
+    return tween(seconds, (e) => {
+      if (viewerHasCamera) return;
+      camera.position.lerpVectors(from.position, to.position, e);
+      controls.target.lerpVectors(from.target, to.target, e);
+    });
   }
 
   // --- animating one robot action -----------------------------------------------------------
@@ -471,16 +496,27 @@
       trainSound.toot(); // the train joins in
       festive.train.whistle();
       robot.setGlyph('check');
-      // A lap of honour, while on every face the pair of lovebirds come together.
+      // The finale: move in close on the cube, let the lovebirds on every face come
+      // together, turn the cube once so each face goes past, then pull back to where the
+      // view was. If the viewer takes the camera at any point, it is theirs to keep.
       squareMiddles();
-      const from = j.table;
-      await Promise.all([
-        tween(1.6, (e) => {
+      const before = currentView();
+      viewerHasCamera = false;
+      try {
+        await fly(before, CLOSE_UP, 1.3);
+        await tween(2.6, setTogether, linear);
+        const from = j.table;
+        await tween(2.6, (e) => {
           j.table = from + e * Math.PI * 2;
           poseCube(turnOf(Y, e * Math.PI * 2));
-        }),
-        tween(2.6, setTogether, linear),
-      ]);
+        });
+        await tween(0.5, () => {});
+        if (!viewerHasCamera) await fly(currentView(), before, 1.3);
+      } catch (err) {
+        // Stopped part-way: put the view back at once.
+        if (!viewerHasCamera) setView(before);
+        throw err;
+      }
       robot.setGlyph('tree');
     });
   }
