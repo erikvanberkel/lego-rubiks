@@ -777,7 +777,7 @@
         heights[p.id] = p.size[1];
       } else if (p.kind === 'minifig') {
         obj = minifig(Sc.LOOKS[p.who]);
-        figures.push({ who: p.who, pose: Sc.LOOKS[p.who].pose, obj, y, phase: figures.length * 1.7 });
+        figures.push({ who: p.who, pose: Sc.LOOKS[p.who].pose, at: p.at, facing: p.facing, holds: p.holds, obj, y, phase: figures.length * 1.7 });
       }
       obj.position.set(p.at[0], y, p.at[1]);
       if (p.facing !== undefined) obj.rotation.y = p.facing;
@@ -786,12 +786,22 @@
     // The child is carrying a present.
     const child = figures.find((f) => f.who === 'child');
     child.obj.add(at(present({ size: [1.9, 0.9, 0.9], wrap: 'gold', ribbon: 'red' }), 0, 2.45, 1.25));
+    // Those who hold hands each reach out the arm on the other's side (`hand` is which of
+    // the two arms that is), and they move together.
+    for (const f of figures.filter((g) => g.holds)) {
+      const other = figures.find((g) => g.who === f.holds);
+      const across = (other.at[0] - f.at[0]) * Math.cos(f.facing) - (other.at[1] - f.at[1]) * Math.sin(f.facing);
+      f.hand = across > 0 ? 0 : 1;
+      other.hand = 1 - f.hand;
+      other.phase = f.phase;
+    }
 
     group.add(garland(twinkles));
     group.add(workLamps());
     const snow = snowfall(floor);
     group.add(snow.points);
 
+    const HOLD = 0.5; // how far out a held hand is: at this angle two hands meet 3.2 studs apart
     let cheerUntil = -1;
     const dim = new THREE.Color();
     function update(dt, t) {
@@ -835,6 +845,8 @@
             left.rotation.set(-s * 0.06, 0, 0);
           }
         }
+        // a hand that is being held stays where it is, whatever the other arm is doing
+        if (f.hand !== undefined) f.obj.userData.arms[f.hand].rotation.set(0, 0, f.hand ? -HOLD : HOLD);
         f.obj.userData.head.rotation.y = Math.sin(t * 0.7 + f.phase) * 0.18;
       }
     }

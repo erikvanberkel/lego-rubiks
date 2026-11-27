@@ -220,3 +220,21 @@ test('four floodlights sit on the baseplate, two in front of the robot and two b
     assert.ok(Math.abs(l.at[1]) < 20, 'and close by');
   }
 });
+
+test('the Thai guest and one of the bald guests stand side by side, hand in hand', () => {
+  const figures = ofKind('minifig');
+  const holding = figures.filter((f) => f.holds);
+  assert.equal(holding.length, 1, 'one of the pair says whose hand it holds');
+  const a = holding[0], b = figures.find((f) => f.who === a.holds);
+  assert.ok(b, 'the other one is in the scene');
+  const looks = [Sc.LOOKS[a.who], Sc.LOOKS[b.who]];
+  assert.equal(looks.filter((l) => l.skin === 'nougat').length, 1);
+  assert.equal(looks.filter((l) => l.skin === 'lightNougat' && !l.hair).length, 1);
+  // close enough for their hands to meet, but not standing in each other
+  const dx = b.at[0] - a.at[0], dz = b.at[1] - a.at[1], apart = Math.hypot(dx, dz);
+  assert.ok(apart >= a.r + b.r && apart <= 3.4, 'they are ' + apart.toFixed(2) + ' apart');
+  // looking the same way, and beside each other rather than one behind the other
+  assert.equal(a.facing, b.facing);
+  const ahead = [Math.sin(a.facing), Math.cos(a.facing)];
+  assert.ok(Math.abs(dx * ahead[0] + dz * ahead[1]) < 0.1, 'one stands ahead of the other');
+});

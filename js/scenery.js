@@ -50,6 +50,17 @@
   };
 
   const deg = (d) => (d * Math.PI) / 180;
+
+  // Where two figures stand to hold hands: side by side round a point, both looking at the
+  // robot from there. `apart` is the distance between them at which their hands meet.
+  function handInHand(middle, apart) {
+    const facing = Math.atan2(-middle[0], -middle[1]);
+    const across = [Math.cos(facing), -Math.sin(facing)]; // towards a figure's own +x side
+    const at = [-1, 1].map((s) => [middle[0] + (s * across[0] * apart) / 2, middle[1] + (s * across[1] * apart) / 2]);
+    return { facing, at };
+  }
+  const COUPLE = handInHand([12.5, 23], 3.2);
+
   const PROPS = [
     // The tree stands to the right of the robot at the back, where the usual view shows it.
     { kind: 'tree', at: [26, -12], r: 4.6 },
@@ -59,11 +70,12 @@
     { kind: 'minifig', who: 'santa', at: [-21, 6], r: 1.4, facing: deg(82) },
     { kind: 'minifig', who: 'elf', at: [-10, 18], r: 1.3, facing: deg(132) },
     { kind: 'minifig', who: 'child', at: [-22, 15], r: 1.3, facing: deg(118) },
-    // The guests stand along the front and to the right, also watching.
-    { kind: 'minifig', who: 'guest1', at: [14, 22], r: 1.3, facing: deg(-150) },
+    // The guests stand along the front and to the right, also watching. Two of them are
+    // hand in hand.
+    { kind: 'minifig', who: 'guest1', at: COUPLE.at[0], r: 1.3, facing: COUPLE.facing, holds: 'guest4' },
     { kind: 'minifig', who: 'guest2', at: [22, 14], r: 1.3, facing: deg(-120) },
     { kind: 'minifig', who: 'guest3', at: [-3, 24], r: 1.3, facing: deg(172) },
-    { kind: 'minifig', who: 'guest4', at: [5, 26], r: 1.3, facing: deg(-168) },
+    { kind: 'minifig', who: 'guest4', at: COUPLE.at[1], r: 1.3, facing: COUPLE.facing },
     { kind: 'minifig', who: 'guest5', at: [28, -1], r: 1.3, facing: deg(-90) },
 
     // The village stands outside the railway, in an arc round the back and sides, so the
