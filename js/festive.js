@@ -28,6 +28,49 @@
     return m;
   }
 
+  // A halo round a light: a soft disc of its colour that always faces the viewer and adds
+  // to whatever is behind it, bright in the middle and fading to nothing at the edge.
+  // `size` is how far across it is, in studs. It is drawn a little nearer the viewer than
+  // the light itself (`HALO_NEARER`), so that the surface the light is fixed to does not
+  // cut it in half.
+  const HALO_NEARER = 1.2;
+  let haloPicture = null;
+  function haloTexture() {
+    if (haloPicture) return haloPicture;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fade.addColorStop(0, 'rgba(255,255,255,1)');
+    fade.addColorStop(0.12, 'rgba(255,255,255,0.75)');
+    fade.addColorStop(0.3, 'rgba(255,255,255,0.3)');
+    fade.addColorStop(0.6, 'rgba(255,255,255,0.08)');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 128, 128);
+    haloPicture = new THREE.CanvasTexture(c);
+    return haloPicture;
+  }
+  function nearer(shader) {
+    shader.vertexShader = shader.vertexShader.replace(
+      'gl_Position = projectionMatrix * mvPosition;',
+      'mvPosition.xyz *= max( 0.5, 1.0 - ' + HALO_NEARER.toFixed(2) + ' / length( mvPosition.xyz ) );\n\tgl_Position = projectionMatrix * mvPosition;'
+    );
+  }
+  function halo(light, size, strength) {
+    const material = new THREE.SpriteMaterial({
+      map: haloTexture(), color: light.userData.glow, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    });
+    material.onBeforeCompile = nearer;
+    const sprite = new THREE.Sprite(material);
+    sprite.scale.setScalar(size);
+    light.add(sprite);
+    light.userData.halo = sprite;
+    light.userData.haloStrength = strength === undefined ? 1 : strength;
+    material.color.multiplyScalar(light.userData.haloStrength);
+    return light;
+  }
+
   // --- lights ------------------------------------------------------------------------------
   // The scene has no overall light. Everything is lit from where a light would really be:
   // lamps round the robot, a lantern at each house, the train's own lights, a glow at the
@@ -144,13 +187,15 @@
         const a = ((i + tier * 0.5) / n) * Math.PI * 2;
         const x = Math.cos(a) * r, z = Math.sin(a) * r;
         if (i % 2) {
-          const light = bulb(0.26, LIGHTS[(i + tier) % LIGHTS.length]);
+          const light = halo(bulb(0.26, LIGHTS[(i + tier) % LIGHTS.length]), 3.4);
           twinkles.push(light);
           g.add(at(light, x, y0 + up, z));
         } else g.add(at(ball(0.34, ['red', 'gold', 'white'][(i / 2 + tier) % 3 | 0], 0.2), x, y0 + up, z));
       }
     });
     const top = star(0.95, 0xffd23f);
+    top.userData.glow = new THREE.Color(0xffd23f);
+    halo(top, 7.5, 0.8);
     g.add(at(top, 0, 11.3, 0));
     g.add(at(glow(0xffe2b0, 0.9, 30), 0, 6, 4.6));
     return g;
@@ -331,7 +376,7 @@
         const y = y0 - sag * 4 * t * (1 - t);
         points.push(new THREE.Vector3(x, y, z));
         if (k % 3 === 2 && k < steps) {
-          const light = bulb(0.27, LIGHTS[(i * 4 + k) % LIGHTS.length]);
+          const light = halo(bulb(0.27, LIGHTS[(i * 4 + k) % LIGHTS.length]), 3.4);
           twinkles.push(light);
           g.add(at(light, x, y - 0.3, z));
         }
@@ -457,7 +502,7 @@
     g.add(at(glow(0xffc680, 1.1, 30), doorX + 1.35, 4.2, d / 2 + 2.4));
     // A string of lights along the front eave.
     for (let x = -w / 2; x <= w / 2 + 0.01; x += 1.4) {
-      const light = bulb(0.2, LIGHTS[Math.round(x / 1.4 + 20) % LIGHTS.length]);
+      const light = halo(bulb(0.2, LIGHTS[Math.round(x / 1.4 + 20) % LIGHTS.length]), 2.8);
       twinkles.push(light);
       g.add(at(light, x, h + 0.35, d / 2 + 1.05));
     }
@@ -755,6 +800,8 @@
       twinkles.forEach((light, i) => {
         const on = 0.55 + 0.45 * Math.sin(t * 3.1 + i * 2.4);
         light.material.color.copy(dim.copy(light.userData.glow).multiplyScalar(0.35 + 0.65 * on));
+        // the halo comes and goes more than the bulb itself does
+        light.userData.halo.material.color.copy(dim.copy(light.userData.glow).multiplyScalar(light.userData.haloStrength * (0.2 + 0.8 * on)));
       });
       const cheering = t < cheerUntil;
       for (const f of figures) {

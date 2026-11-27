@@ -657,8 +657,8 @@
     pass.beautyRenderTarget.texture.type = THREE.HalfFloatType;
     // Two things are not surfaces and must not be shaded or cast shade. The sky: as it
     // comes, the pass darkens empty sky by about half, stars and all. And anything
-    // see-through, which here is the train's smoke: the pass draws it as solid, even the
-    // puffs that have faded out.
+    // see-through, which here is the train's smoke and the halos round the fairy lights:
+    // the pass draws them as solid, even the puffs of smoke that have faded out.
     pass.ssaoMaterial.fragmentShader = pass.ssaoMaterial.fragmentShader.replace(
       'vec3( 1.0 - occlusion )',
       'vec3( depth >= 1.0 ? 1.0 : 1.0 - occlusion )'
@@ -666,7 +666,7 @@
     const hideDots = pass.overrideVisibility;
     pass.overrideVisibility = function () {
       hideDots.call(this);
-      scene.traverse((o) => { if (o.isMesh && o.material.transparent) o.visible = false; });
+      scene.traverse((o) => { if (o.isSprite || (o.isMesh && o.material.transparent)) o.visible = false; });
     };
     composer.addPass(pass);
     // Drawing through a composer skips the renderer's own colour conversion and edge
