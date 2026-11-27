@@ -108,6 +108,7 @@
     <output id="speedLabel" for="speed">1×</output>
   </div>
   <label class="check"><input id="scan" type="checkbox" checked> Scan the cube with the colour sensor first</label>
+  <label class="check"><input id="sound" type="checkbox" checked> Motor sounds</label>
 
   <p id="status" role="status" aria-live="polite"></p>
   <p id="stats"></p>
@@ -124,6 +125,7 @@
       <li><b>Twist.</b> With the claw closed, the jaws hold the top two layers, so the turntable twists only the bottom layer.</li>
       <li><b>Roll.</b> To reach another face, the bridge climbs its racks, the wrist motor rolls the cube, and the bridge sets it down again.</li>
       <li><b>Sensor.</b> A colour sensor on a swing arm reads all nine stickers of the top face as the table turns.</li>
+      <li><b>Sound.</b> Each motor's pitch comes from its real speed: up to 175 rpm (large) or 185 rpm (medium) at the output, about 48 times that for the small electric motor inside.</li>
     </ol>
   </details>
 </section>
@@ -139,6 +141,7 @@
 <script src="js/planner.js"></script>
 <script src="js/lego.js"></script>
 <script src="js/robot.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

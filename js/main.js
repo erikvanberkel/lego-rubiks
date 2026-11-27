@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const THREE = window.THREE;
-  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R } = window.RC;
+  const { cube: C, solver: S, sim: Sim, planner: P, lego: L, robot: R, sound: Snd } = window.RC;
   const D = R.DIM;
   const STICKER = { U: 0xf4f4f2, R: 0xc8102e, F: 0x009b48, D: 0xffd500, L: 0xff6a13, B: 0x0051ba };
   const BACKDROP = 0xdde4ea;
@@ -54,6 +54,7 @@
 
   const robot = R.build();
   scene.add(robot.group);
+  const sound = Snd.createEngine(window.AudioContext || window.webkitAudioContext);
 
   // --- the cube's view --------------------------------------------------------------------
   let machine = new Sim.Machine();
@@ -247,7 +248,7 @@
   const $ = (id) => document.getElementById(id);
   const ui = {
     scramble: $('scramble'), solve: $('solve'), stop: $('stop'), speed: $('speed'), speedLabel: $('speedLabel'),
-    scan: $('scan'), status: $('status'), moves: $('moves'), net: $('net'), stats: $('stats'),
+    scan: $('scan'), sound: $('sound'), status: $('status'), moves: $('moves'), net: $('net'), stats: $('stats'),
   };
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
   let busy = false;
@@ -304,6 +305,7 @@
     scanned = null;
     syncCube();
     renderNet();
+    sound.sync(j); // snapping the joints home is not motor movement
   }
 
   // Run one job (scramble or solve) with the buttons locked; Stop aborts it.
@@ -417,6 +419,9 @@
   ui.solve.addEventListener('click', solve);
   ui.stop.addEventListener('click', stop);
   ui.speed.addEventListener('input', () => setSpeed(SPEEDS[+ui.speed.value]));
+  ui.sound.addEventListener('change', () => sound.setEnabled(ui.sound.checked));
+  // Browsers keep audio locked until the first click or key press.
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => sound.unlock());
 
   // --- start ------------------------------------------------------------------------------
   machine.cube.applyMoves(C.randomScramble(25));
@@ -438,8 +443,10 @@
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
-    stepTweens(Math.min(clock.getDelta(), 0.1));
+    const dt = clock.getDelta();
+    stepTweens(Math.min(dt, 0.1));
     robot.update();
+    sound.update(j, dt);
     controls.update();
     renderer.render(scene, camera);
   });
@@ -448,7 +455,7 @@
   window.RC.app = {
     get machine() { return machine; },
     get busy() { return busy; },
-    robot, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
+    robot, sound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
     idle: () => (busy ? new Promise((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
   };
 })();
