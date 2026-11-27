@@ -106,6 +106,16 @@
     parent.add(light, aim);
     return light;
   }
+  // Have a beam throw shadows. `size` is how finely they are drawn.
+  function castShadows(light, size) {
+    light.castShadow = true;
+    light.shadow.mapSize.set(size, size);
+    light.shadow.camera.near = 3;
+    light.shadow.camera.far = 60;
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.03;
+    return light;
+  }
   // The casing of a lamp: a short black can with a glowing face, pointing from `from` to `to`.
   function lampHead(parent, from, to) {
     const head = new THREE.Group();
@@ -139,8 +149,7 @@
     return g;
   }
 
-  // Work lamps on the four top corners of the portal, aimed down at the cube. The front
-  // pair cast shadows.
+  // Work lamps on the four top corners of the portal, aimed down at the cube.
   function workLamps() {
     const g = new THREE.Group();
     const cube = [0, 3.6, 0];
@@ -148,14 +157,7 @@
       for (const z of [-2.9, 2.9]) {
         const from = [x, 19.2, z];
         lampHead(g, from, cube);
-        const light = beam(g, from, cube, 0xfff1dc, 0.6, 75, 0.4);
-        if (z > 0) {
-          light.castShadow = true;
-          light.shadow.mapSize.set(1024, 1024);
-          light.shadow.camera.near = 4;
-          light.shadow.camera.far = 80;
-          light.shadow.bias = -0.0006;
-        }
+        beam(g, from, cube, 0xfff1dc, 0.6, 75, 0.4);
       }
     return g;
   }
@@ -402,9 +404,18 @@
         }
       }
     }
-    // Each half of the garland lights what is below and in front of it: the robot and the
-    // cube. The plain mix, so the cube's pictures keep their colours.
-    halves.forEach((half, k) => g.add(at(fairyLight(emitters, half, 3.0, 48), k ? 5.5 : -5.5, y0 - sag - 1.2, z + 2.6)));
+    // Each half of the garland shines on the robot, the cube and the baseplate round them.
+    // These two are the main light on the robot, so they are the ones that give it its
+    // shadow on the baseplate. Each is one wide beam, since a beam can throw shadows cheaply
+    // and a light that shines all ways cannot; it starts a little above and in front of the
+    // garland, so that the top of the portal, which the garland hangs on, is lit by it too.
+    // The plain mix of the bulbs' colours, so the cube's pictures keep theirs.
+    halves.forEach((half, k) => {
+      const x = k ? 5.5 : -5.5;
+      const light = castShadows(beam(g, [x, y0 + 3.5, z + 7.5], [x * 0.4, y0 - 30, 0], 0xffffff, 2.5, 66, 1.2), 2048);
+      light.penumbra = 0.3;
+      emitters.push({ light, bulbs: half, vivid: 1 });
+    });
     const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 96, 0.05, 6), L.mat('wire', 0.7));
     g.add(wire);
 

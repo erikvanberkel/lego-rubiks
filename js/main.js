@@ -652,17 +652,21 @@
     // Half-float targets: the night scene is mostly dark tones, which 8 bits would band.
     const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
     const pass = new THREE.SSAOPass(scene, camera, 1, 1);
-    pass.kernelRadius = 1.6;
+    pass.kernelRadius = 2.2;
     pass.minDistance = 0.0002;
     pass.maxDistance = 0.008;
     pass.beautyRenderTarget.texture.type = THREE.HalfFloatType;
+    // As it comes the shading is faint. Raising it to a power deepens it where surfaces
+    // crowd most, where things stand on the baseplate and on each other, and leaves open
+    // surfaces as they were.
+    const DEPTH_OF_SHADE = 1.8;
     // Two things are not surfaces and must not be shaded or cast shade. The sky: as it
     // comes, the pass darkens empty sky by about half, stars and all. And anything
     // see-through, which here is the train's smoke and the halos round the fairy lights:
     // the pass draws them as solid, even the puffs of smoke that have faded out.
     pass.ssaoMaterial.fragmentShader = pass.ssaoMaterial.fragmentShader.replace(
       'vec3( 1.0 - occlusion )',
-      'vec3( depth >= 1.0 ? 1.0 : 1.0 - occlusion )'
+      'vec3( depth >= 1.0 ? 1.0 : pow( 1.0 - occlusion, ' + DEPTH_OF_SHADE.toFixed(2) + ' ) )'
     );
     const hideDots = pass.overrideVisibility;
     pass.overrideVisibility = function () {
