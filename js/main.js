@@ -68,18 +68,19 @@
   cubeGroup.add(pivot);
   scene.add(cubeGroup);
 
+  const pictures = {}; // per face: the lovebird picture and how to redraw it
+  const middles = {};  // per face: the middle sticker
   const cubieMeshes = (function buildCubies() {
     const s = D.CUBIE;
     const body = L.rboxGeometry(s - 0.04, s - 0.04, s - 0.04, 0.22, 0.14);
     // Each face carries one picture (a pair of lovebirds) spread over its nine stickers:
     // a sticker shows the tile of the picture that belongs to its home position.
     const outline = L.roundedRect(s - 0.36, s - 0.36, 0.26);
-    const picture = {};
-    for (const f of C.FACES)
-      picture[f] = new THREE.MeshStandardMaterial({
-        map: window.RC.lovebirds.texture(f, '#' + STICKER[f].toString(16).padStart(6, '0'), renderer),
-        roughness: 0.3, metalness: 0, envMapIntensity: 0.12,
-      });
+    const material = {};
+    for (const f of C.FACES) {
+      pictures[f] = window.RC.lovebirds.picture(f, '#' + STICKER[f].toString(16).padStart(6, '0'), renderer);
+      material[f] = new THREE.MeshStandardMaterial({ map: pictures[f].texture, roughness: 0.3, metalness: 0, envMapIntensity: 0.12 });
+    }
     function sticker(row, col) {
       const g = new THREE.ShapeGeometry(outline, 6);
       const p = g.attributes.position, uv = g.attributes.uv;
@@ -93,18 +94,48 @@
         const { u, v, n } = C.faceFrame(f);
         if (C.dot(cubie.home, n) !== 1) continue;
         const tile = C.tileOf(cubie.home, n);
-        const m = new THREE.Mesh(sticker(tile.row, tile.col), picture[f]);
+        const m = new THREE.Mesh(sticker(tile.row, tile.col), material[f]);
         m.receiveShadow = true;
         const dir = new THREE.Vector3(...n);
         m.position.copy(dir).multiplyScalar(s / 2 - 0.012);
         // Turn the sticker so the picture's right and up match the face's.
         m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...u), new THREE.Vector3(...v), dir));
+        if (tile.row === 1 && tile.col === 1) middles[f] = { mesh: m, square: m.quaternion.clone() };
         g.add(m);
       }
       cubeGroup.add(g);
       return g;
     });
   })();
+
+  // The lovebirds on every face: 0 is sitting apart, 1 is beak to beak in the middle.
+  // Redrawing a picture is the expensive part, so while the birds are moving only the faces
+  // turned towards the camera are redrawn; the rest catch up on the last frame.
+  let together = 0;
+  const drawn = {};
+  function setTogether(t) {
+    together = t;
+    const toCamera = new THREE.Vector3().subVectors(camera.position, cubeGroup.position);
+    const out = new THREE.Vector3();
+    for (const f of C.FACES) {
+      if (drawn[f] === t) continue;
+      const settled = t === 0 || t === 1;
+      if (!settled && out.set(...C.NORMAL[f]).applyQuaternion(cubeGroup.quaternion).dot(toCamera) <= 0) continue;
+      pictures[f].draw(t);
+      drawn[f] = t;
+    }
+  }
+  // The solver leaves each centre piece turned whichever way it happens to end up. Before
+  // the birds meet on the middle sticker, turn that sticker on its piece to line up with
+  // the rest of the face. Nothing is seen to move: until the birds arrive, the middle
+  // sticker only holds a motif that looks the same at any quarter turn.
+  function squareMiddles() {
+    const turn = new THREE.Quaternion(), out = new THREE.Vector3(0, 0, 1);
+    for (const f of C.FACES) {
+      const quarters = machine.cube.centreTurns(f);
+      middles[f].mesh.quaternion.copy(middles[f].square).multiply(turn.setFromAxisAngle(out, (-quarters * Math.PI) / 2));
+    }
+  }
 
   const quatOf = (m) =>
     new THREE.Quaternion().setFromRotationMatrix(
@@ -360,6 +391,11 @@
       ui.stats.textContent = '';
       setStatus('Scrambling…');
       robot.setGlyph('blank');
+      // The lovebirds go back to their own ends of the branch first.
+      if (together > 0) {
+        const was = together;
+        await tween(0.5, (e) => setTogether(was * (1 - e)), linear);
+      }
       await tween(0.35, (e) => (cubeGroup.position.y = D.HALF + FLOAT * e));
       for (const move of C.randomScramble(25)) {
         await twistFree(move, 0.09);
@@ -420,11 +456,16 @@
       setStatus('Solved in ' + best.moves.length + ' moves.');
       festive.cheer();
       robot.setGlyph('check');
+      // A lap of honour, while on every face the pair of lovebirds come together.
+      squareMiddles();
       const from = j.table;
-      await tween(1.6, (e) => {
-        j.table = from + e * Math.PI * 2;
-        poseCube(turnOf(Y, e * Math.PI * 2));
-      });
+      await Promise.all([
+        tween(1.6, (e) => {
+          j.table = from + e * Math.PI * 2;
+          poseCube(turnOf(Y, e * Math.PI * 2));
+        }),
+        tween(2.6, setTogether, linear),
+      ]);
       robot.setGlyph('tree');
     });
   }
@@ -481,6 +522,7 @@
   window.RC.app = {
     get machine() { return machine; },
     get busy() { return busy; },
+    get together() { return together; },
     robot, sound, scene, camera, renderer, controls, scramble, solve, stop, setSpeed,
     idle: () => (busy ? new Promise((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
   };

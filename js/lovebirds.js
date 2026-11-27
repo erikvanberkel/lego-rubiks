@@ -6,6 +6,10 @@
 // corner piece back in its own place, but it does not control which way a centre piece ends
 // up turned, so the middle tile only ever holds a motif that looks the same after any
 // quarter turn. That way the picture always comes back whole.
+//
+// When the cube is completed the pair come together: they hop along the branch until their
+// beaks touch in the middle and a heart pops up between them. By then the page has turned
+// each middle sticker to line up with the rest of its face (see main.js).
 (function (root) {
   'use strict';
   const THREE = root.THREE;
@@ -22,7 +26,7 @@
       bird: { body: '#ffe14d', wing: '#fbc02d', tail: '#f9a825', head: '#ff5a36', chest: '#fff59d', beak: '#f3d9a4' } },
     B: { name: 'masked lovebird', motif: 'berries', accent: '#e53935', accent2: '#ffcdd2', leaf: '#8bd45a',
       bird: { body: '#66bb6a', wing: '#388e3c', tail: '#2e7d32', head: '#2b2118', collar: '#fdd835', chest: '#fdd835', beak: '#e53935' } },
-    R: { name: 'turquoise rosy-faced lovebird', motif: 'stars', accent: '#ffe14d', accent2: '#fff8e1', leaf: '#9be07f',
+    R: { name: 'turquoise rosy-faced lovebird', motif: 'stars', kiss: '#ffd6de', accent: '#ffe14d', accent2: '#fff8e1', leaf: '#9be07f',
       bird: { body: '#26c6da', wing: '#00838f', tail: '#006978', head: '#fff3e0', chest: '#b2ebf2', beak: '#f3d9a4' } },
     L: { name: 'violet masked lovebird', motif: 'notes', accent: '#1d1d1f', accent2: '#ffffff', leaf: '#2e7d32',
       bird: { body: '#7e57c2', wing: '#512da8', tail: '#311b92', head: '#26262b', collar: '#fafafa', chest: '#ede7f6', beak: '#ef9a9a' } },
@@ -195,9 +199,10 @@
   };
 
   // --- one lovebird: sits in the left column facing right; mirrored for its partner ------------
-  function bird(ctx, b) {
+  // `shift` moves it along the branch towards the middle, `hop` lifts it off the branch.
+  function bird(ctx, b, shift, hop) {
     ctx.save();
-    ctx.translate(-0.03, 0);
+    ctx.translate(-0.03 + shift, -hop);
     ctx.lineJoin = 'round';
     // tail
     ctx.beginPath();
@@ -247,8 +252,13 @@
   }
 
   // The whole 3 x 3 picture for one face, drawn on a context scaled so one tile is one unit.
-  function drawFace(ctx, face, background) {
+  // `together` runs from 0 (the pair sit apart) to 1 (beak to beak in the middle).
+  function drawFace(ctx, face, background, together) {
     const f = FACES[face], motif = MOTIFS[f.motif];
+    const t = Math.max(0, Math.min(1, together || 0));
+    const eased = t * t * (3 - 2 * t);
+    const fade = 1 - Math.min(1, t * 1.7); // the things in the middle make way
+    ctx.globalAlpha = 1;
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, 3, 3);
 
@@ -270,38 +280,57 @@
     ctx.stroke();
     ellipse(ctx, 1.3, 2.56, 0.15, 0.065, -0.5, f.leaf);
     ellipse(ctx, 1.72, 2.57, 0.15, 0.065, 0.5, f.leaf);
-    put(ctx, 1.5, 2.26, 0.3, 0, () => motif.one(ctx, f));
 
-    // the pair, facing each other
-    bird(ctx, f.bird);
+    // the middle tile, and one more motif above the branch
+    ctx.globalAlpha = fade;
+    put(ctx, 1.5, 2.26, 0.3, 0, () => motif.one(ctx, f));
+    put(ctx, 1.5, 1.5, 1, 0, () => motif.centre(ctx, f));
+    ctx.globalAlpha = 1;
+
+    // the pair, facing each other: three hops bring them beak to beak
+    const shift = eased * 0.575, hop = 0.07 * Math.abs(Math.sin(t * Math.PI * 3));
+    bird(ctx, f.bird, shift, hop);
     ctx.save();
     ctx.translate(3, 0);
     ctx.scale(-1, 1);
-    bird(ctx, f.bird);
+    bird(ctx, f.bird, shift, hop);
     ctx.restore();
 
-    // the middle tile
-    put(ctx, 1.5, 1.5, 1, 0, () => motif.centre(ctx, f));
+    // a heart pops up over their beaks as they meet
+    if (t > 0.72) {
+      const k = (t - 0.72) / 0.28;
+      const pop = k < 0.7 ? (k / 0.7) * 1.25 : 1.25 - (0.25 * (k - 0.7)) / 0.3;
+      put(ctx, 1.5, 1.19, 0.26 * pop, 0, () => MOTIFS.hearts.one(ctx, { accent: f.kiss || '#e8324a' }));
+    }
   }
 
   // The picture as a texture. `background` is a CSS colour; `tile` is the size of one tile
   // in pixels.
-  function canvasFor(face, background, tile) {
-    const size = (tile || 256) * 3;
+  function canvasFor(face, background, tile, together) {
+    const size = (tile || 192) * 3;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
     ctx.scale(size / 3, size / 3);
-    drawFace(ctx, face, background);
+    drawFace(ctx, face, background, together);
     return canvas;
   }
-  function texture(face, background, renderer) {
-    const t = new THREE.CanvasTexture(canvasFor(face, background));
-    t.encoding = THREE.sRGBEncoding;
-    if (renderer) t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return t;
+  // The picture as a texture, with draw(together) to redraw it as the pair move.
+  function picture(face, background, renderer) {
+    const canvas = canvasFor(face, background);
+    const ctx = canvas.getContext('2d');
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.encoding = THREE.sRGBEncoding;
+    if (renderer) texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return {
+      texture,
+      draw(together) {
+        drawFace(ctx, face, background, together);
+        texture.needsUpdate = true;
+      },
+    };
   }
 
   root.RC = root.RC || {};
-  root.RC.lovebirds = { FACES, canvasFor, texture };
+  root.RC.lovebirds = { FACES, canvasFor, picture };
 })(window);
