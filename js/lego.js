@@ -1,5 +1,6 @@
-// A small library of LEGO-style parts built from Three.js primitives.
-// One unit is one stud (8 mm). Parts are centred on their own origin unless noted.
+// LEGO Technic style parts built from Three.js primitives.
+// One unit is one stud (8 mm). Every part is centred on its own origin unless noted, and is
+// sized to fill the grid cells that build.js says it occupies.
 (function (root) {
   'use strict';
   const THREE = root.THREE;
@@ -9,8 +10,10 @@
   const COLORS = {
     black: 0x1c1e22, darkGrey: 0x5a6168, lightGrey: 0xa7adb1, white: 0xf1f2f0,
     yellow: 0xf5c400, red: 0xc5281c, blue: 0x0c6bb0, azure: 0x38b4d6, rubber: 0x121214,
+    pin: 0x17181b, longPin: 0x1f63b5, hole: 0x2a2d31,
   };
   const AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  const v3 = (a) => new THREE.Vector3(...(AXIS[a] || a));
 
   const materials = {};
   function mat(color, roughness) {
@@ -31,12 +34,12 @@
 
   // Point an object's local X along ex and local Y along ey (axis names or vectors).
   function basis(obj, ex, ey) {
-    const a = new THREE.Vector3(...(AXIS[ex] || ex));
-    const b = new THREE.Vector3(...(AXIS[ey] || ey));
-    const c = new THREE.Vector3().crossVectors(a, b);
-    obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, b, c));
+    const a = v3(ex), b = v3(ey);
+    obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b)));
     return obj;
   }
+  // Any unit vector at right angles to the given axis-aligned one.
+  const perpendicular = (a) => (Math.abs(v3(a).x) > 0.5 ? [0, 1, 0] : [1, 0, 0]);
 
   const cache = {};
   const cached = (k, make) => cache[k] || (cache[k] = make());
@@ -70,18 +73,21 @@
     return extrude(roundedRect(w, h, r), d, bevel === undefined ? 0.06 : bevel, 6);
   }
   const rbox = (w, h, d, r, color, bevel) => mesh(rboxGeometry(w, h, d, r, bevel), color);
-  const box = (w, h, d, color) => mesh(rboxGeometry(w, h, d, 0.04, 0.03), color);
 
   function cyl(r, h, color, axis, segments) {
-    const g = new THREE.CylinderGeometry(r, r, h, segments || 28);
-    if (axis === 'x') g.rotateZ(-Math.PI / 2);
-    if (axis === 'z') g.rotateX(Math.PI / 2);
+    const g = cached('cyl' + r + '|' + h + '|' + axis + '|' + segments, () => {
+      const geo = new THREE.CylinderGeometry(r, r, h, segments || 28);
+      if (axis === 'x') geo.rotateZ(-Math.PI / 2);
+      if (axis === 'z') geo.rotateX(Math.PI / 2);
+      return geo;
+    });
     return mesh(g, color);
   }
 
-  // Technic beam (liftarm) 1 x n with a pin hole at every stud.
-  function beam(n, color, lengthAxis, holeAxis) {
-    const geometry = cached('beam' + n, () => {
+  // Technic beam (liftarm) 1 x n running along `length`, with pin holes along `hole`.
+  // `only` lists the cells that have a hole, for parts that are not drilled all the way along.
+  function beam(n, color, length, hole, only) {
+    const geometry = cached('beam' + n + '|' + (only || ''), () => {
       const half = (n - 1) / 2, r = 0.49;
       const s = new THREE.Shape();
       s.moveTo(-half, -r);
@@ -90,48 +96,25 @@
       s.lineTo(-half, r);
       s.absarc(-half, 0, r, Math.PI / 2, Math.PI * 1.5, false);
       for (let i = 0; i < n; i++) {
-        const hole = new THREE.Path();
-        hole.absarc(-half + i, 0, 0.3, 0, Math.PI * 2, true);
-        s.holes.push(hole);
+        if (only && !only.includes(i)) continue;
+        const h = new THREE.Path();
+        h.absarc(-half + i, 0, 0.3, 0, Math.PI * 2, true);
+        s.holes.push(h);
       }
       return extrude(s, 0.94, 0.035, 9);
     });
     const m = mesh(geometry, color);
-    const ex = new THREE.Vector3(...AXIS[lengthAxis || 'x']);
-    const ez = new THREE.Vector3(...AXIS[holeAxis || 'z']);
+    const ex = v3(length || 'x'), ez = v3(hole || 'z');
     return basis(m, ex.toArray(), new THREE.Vector3().crossVectors(ez, ex).toArray());
   }
 
-  const axle = (len, axis, color) => cyl(0.22, len, color || 'black', axis || 'x', 10);
+  const axle = (len, axis, color) => cyl(0.24, len, color || 'black', axis || 'x', 10);
 
-  // A grid of studs sitting on the plane y = 0 of the returned object.
-  function studs(w, d, color) {
-    const g = cached('stud', () => new THREE.CylinderGeometry(0.3, 0.3, 0.21, 18).translate(0, 0.105, 0));
-    const im = new THREE.InstancedMesh(g, mat(color), w * d);
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < w; i++)
-      for (let j = 0; j < d; j++)
-        im.setMatrixAt(i * d + j, m4.makeTranslation(-w / 2 + 0.5 + i, 0, -d / 2 + 0.5 + j));
-    im.castShadow = true;
-    im.receiveShadow = true;
-    return im;
+  // Friction pin filling `n` holes in a row along `axis`: black for two, blue for three.
+  // It stops just short of the surface so it reads as a pin sitting in a hole.
+  function pin(n, axis) {
+    return cyl(0.3, n - 0.16, n === 3 ? 'longPin' : 'pin', axis, 12);
   }
-
-  // Studded brick or plate, w x d studs and h tall. Origin at the centre of its underside.
-  function block(w, h, d, color, opts) {
-    const g = new THREE.Group();
-    const body = mesh(rboxGeometry(w - 0.02, d - 0.02, h, 0.05, 0.03), color);
-    body.rotation.x = Math.PI / 2;
-    body.position.y = h / 2;
-    g.add(body);
-    if (!opts || opts.studs !== false) {
-      const s = studs(w, d, color);
-      s.position.y = h;
-      g.add(s);
-    }
-    return g;
-  }
-  const plate = (w, d, color, opts) => block(w, 0.4, d, color, opts);
 
   function gearShape(n) {
     const rp = n / 16, ro = rp + 0.1, rr = rp - 0.14;
@@ -145,9 +128,13 @@
         else s.lineTo(r * Math.cos(a), r * Math.sin(a));
       }
     s.closePath();
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, Math.min(0.22, rr * 0.5), 0, Math.PI * 2, true);
-    s.holes.push(hole);
+    // Lightening holes on the big gears make their rotation easy to see.
+    if (n >= 24)
+      for (let i = 0; i < 4; i++) {
+        const h = new THREE.Path();
+        h.absarc(Math.cos((i * Math.PI) / 2) * rp * 0.58, Math.sin((i * Math.PI) / 2) * rp * 0.58, 0.3, 0, Math.PI * 2, true);
+        s.holes.push(h);
+      }
     return s;
   }
 
@@ -162,111 +149,149 @@
     return mesh(g, color);
   }
 
-  // Gear rack along X, teeth pointing +Y with their tips at y = 0.25; the back is at y = -0.5.
-  const RACK_PITCH = Math.PI / 8;
-  function rack(len, color) {
-    const g = cached('rack' + len, () => {
+  // Gear rack filling n cells along local X. Teeth point along local +Y and their pitch line
+  // is the cell's face, so a gear whose axle is a whole number of studs away meshes with it.
+  // Pin holes run along local Z.
+  function rack(n, color) {
+    const g = cached('rack' + n, () => {
+      const pitch = Math.PI / 8;
+      const half = n / 2 - 0.02;
+      const count = Math.floor((2 * half) / pitch);
+      const x0 = -(count * pitch) / 2;
       const s = new THREE.Shape();
-      const n = Math.floor(len / RACK_PITCH);
-      const x0 = -(n * RACK_PITCH) / 2;
-      s.moveTo(-len / 2, -0.5);
-      s.lineTo(len / 2, -0.5);
-      s.lineTo(len / 2, 0);
-      for (let i = n - 1; i >= 0; i--) {
-        const x = x0 + i * RACK_PITCH;
-        s.lineTo(x + 0.9 * RACK_PITCH, 0);
-        s.lineTo(x + 0.68 * RACK_PITCH, 0.25);
-        s.lineTo(x + 0.32 * RACK_PITCH, 0.25);
-        s.lineTo(x + 0.1 * RACK_PITCH, 0);
+      s.moveTo(-half, -0.49);
+      s.lineTo(half, -0.49);
+      s.lineTo(half, 0.36);
+      for (let i = count - 1; i >= 0; i--) {
+        const x = x0 + i * pitch;
+        s.lineTo(x + 0.9 * pitch, 0.36);
+        s.lineTo(x + 0.68 * pitch, 0.6);
+        s.lineTo(x + 0.32 * pitch, 0.6);
+        s.lineTo(x + 0.1 * pitch, 0.36);
       }
-      s.lineTo(-len / 2, 0);
+      s.lineTo(-half, 0.36);
       s.closePath();
-      return extrude(s, 0.5, 0, 4);
+      for (let i = 0; i < n; i++) {
+        const h = new THREE.Path();
+        h.absarc(-(n - 1) / 2 + i, 0, 0.3, 0, Math.PI * 2, true);
+        s.holes.push(h);
+      }
+      return extrude(s, 0.94, 0.02, 6);
     });
     return mesh(g, color);
   }
 
-  // Angular motor in the style of the SPIKE / Robot Inventor motors. The output points
-  // along +X; the body lies behind the origin. userData.rotor is the turning part.
-  function motor(o) {
+  // A row of dark dots: pin holes on the face of a housing.
+  function holeDots(points, normal) {
     const g = new THREE.Group();
-    const body = rbox(o.w, o.h, o.len, 0.55, 'white', 0.12);
-    body.rotation.y = Math.PI / 2;
-    body.position.x = -o.len / 2;
-    g.add(body);
-    const band = rbox(o.w + 0.06, o.h + 0.06, 0.7, 0.58, 'lightGrey', 0.05);
-    band.rotation.y = Math.PI / 2;
-    band.position.x = -o.len + 0.9;
-    g.add(band);
-    const r = Math.min(o.w, o.h) / 2;
-    const collar = cyl(r * 0.88, 0.25, 'azure', 'x', 36);
-    collar.position.x = 0.125;
-    g.add(collar);
-    const rotor = new THREE.Group();
-    rotor.position.x = 0.25;
-    const disc = cyl(r * 0.7, 0.2, 'azure', 'x', 36);
-    disc.position.x = 0.1;
-    rotor.add(disc);
-    // Pin holes on the rotor, with one filled in so the rotation can be seen.
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const hole = cyl(0.26, 0.04, i === 0 ? 'white' : 'black', 'x', 14);
-      hole.position.set(0.2, Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42);
-      rotor.add(hole);
+    const geo = cached('dot', () => new THREE.CircleGeometry(0.3, 16));
+    const n = v3(normal);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    for (const p of points) {
+      const dot = new THREE.Mesh(geo, mat('hole', 0.8));
+      dot.position.set(p[0], p[1], p[2]).addScaledVector(n, 0.012);
+      dot.quaternion.copy(q);
+      g.add(dot);
     }
-    g.add(rotor);
-    g.userData.rotor = rotor;
     return g;
   }
 
-  // Programmable hub with a 5 x 5 light matrix. Faces +Z; userData.leds lists the LEDs
-  // row by row from the top left.
+  // Angular motor housing, 6 long (local X) x 3 thick (local Y, the output axis) x 3 wide.
+  // Its origin is the centre of the housing. The disc end is at -X.
+  function motorBody() {
+    const g = new THREE.Group();
+    const body = rbox(6, 3, 2.96, 0.5, 'white', 0.1);
+    g.add(body);
+    // The disc end is a different colour, as on the real motors.
+    const cap = rbox(3.02, 3.02, 2.98, 0.5, 'azure', 0.1);
+    cap.position.x = -1.5;
+    g.add(cap);
+    // Mounting holes: by the disc and at the far end on both broad faces, and through the sides.
+    const face = [];
+    for (const x of [-2.5, -0.5, 0.5, 2.5]) for (const z of [-1, 1]) face.push([x, 0, z]);
+    for (const s of [1, -1]) {
+      const dots = holeDots(face.map((p) => [p[0], 1.5 * s, p[2]]), [0, s, 0]);
+      g.add(dots);
+      g.add(holeDots([[0.5, 0, 1.48 * s], [2.5, 0, 1.48 * s]], [0, 0, s]));
+    }
+    return g;
+  }
+
+  // The turning disc of a motor: sits on the face, axis along local Y, with its four pin
+  // holes and the cross hole in the middle. Also the shaft end on the back face.
+  function motorDisc() {
+    const g = new THREE.Group();
+    const disc = cyl(1.42, 0.1, 'azure', 'y', 40);
+    disc.position.y = 0.05;
+    g.add(disc);
+    g.add(holeDots([[1, 0.1, 0], [-1, 0.1, 0], [0, 0.1, 1], [0, 0.1, -1]], [0, 1, 0]));
+    for (const r of [0, Math.PI / 2]) {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.17), mat('hole', 0.8));
+      bar.rotation.set(-Math.PI / 2, 0, r);
+      bar.position.y = 0.113;
+      g.add(bar);
+    }
+    const back = cyl(0.62, 0.08, 'azure', 'y', 28);
+    back.position.y = -3.04;
+    g.add(back);
+    return g;
+  }
+
+  // Programmable hub with a 5 x 5 light matrix, 11 x 7 x 4. Lies flat with the display up;
+  // userData.leds lists the LEDs row by row from the top left as seen from the front.
   function hub() {
     const g = new THREE.Group();
-    g.add(rbox(11, 7, 3.6, 0.9, 'yellow', 0.15));
+    const body = rbox(10.96, 6.96, 3.96, 0.9, 'yellow', 0.15);
+    body.rotation.x = -Math.PI / 2;
+    g.add(body);
     const face = rbox(10.2, 6.2, 0.3, 0.7, 'white', 0.08);
-    face.position.z = 1.7;
+    face.rotation.x = -Math.PI / 2;
+    face.position.y = 1.88;
     g.add(face);
     const screen = rbox(4.7, 4.7, 0.1, 0.35, 0x20242a, 0.02);
-    screen.position.set(-1.6, 0, 1.87);
+    screen.rotation.x = -Math.PI / 2;
+    screen.position.set(-1.6, 2.05, 0);
     g.add(screen);
     const leds = [];
     const ledGeometry = new THREE.PlaneGeometry(0.62, 0.62);
     for (let r = 0; r < 5; r++)
       for (let c = 0; c < 5; c++) {
         const led = new THREE.Mesh(ledGeometry, new THREE.MeshBasicMaterial({ color: 0x3a4048 }));
-        led.position.set(-1.6 + (c - 2) * 0.84, (2 - r) * 0.84, 1.93);
+        led.rotation.x = -Math.PI / 2;
+        led.position.set(-1.6 + (c - 2) * 0.84, 2.11, (r - 2) * 0.84);
         g.add(led);
         leds.push(led);
       }
-    const ring = cyl(1.0, 0.12, 'lightGrey', 'z', 36);
-    ring.position.set(3.2, 0, 1.88);
+    const ring = cyl(1.0, 0.12, 'lightGrey', 'y', 36);
+    ring.position.set(3.2, 2.06, 0);
     g.add(ring);
-    const button = cyl(0.78, 0.2, 'white', 'z', 36);
-    button.position.set(3.2, 0, 1.9);
+    const button = cyl(0.78, 0.2, 'white', 'y', 36);
+    button.position.set(3.2, 2.08, 0);
     g.add(button);
-    for (const y of [-1.9, 1.9]) {
+    for (const z of [-1.9, 1.9]) {
       const b = rbox(1.5, 0.6, 0.16, 0.28, 'lightGrey', 0.04);
-      b.position.set(3.2, y, 1.86);
+      b.rotation.x = -Math.PI / 2;
+      b.position.set(3.2, 2.04, z);
       g.add(b);
     }
     g.userData.leds = leds;
     return g;
   }
 
-  // Colour sensor looking down (-Y). userData.light is the material of its glowing window.
+  // Colour sensor, 3 x 2 x 3, looking down. userData.light is the material of its window.
   function sensor() {
     const g = new THREE.Group();
-    const body = rbox(2.4, 2.4, 1.2, 0.4, 'white', 0.08);
+    const body = rbox(2.94, 2.94, 1.96, 0.45, 'white', 0.08);
     body.rotation.x = Math.PI / 2;
     g.add(body);
-    const bezel = cyl(0.8, 0.12, 'black', 'y', 30);
-    bezel.position.y = -0.62;
+    const bezel = cyl(0.9, 0.1, 'black', 'y', 30);
+    bezel.position.y = -1.0;
     g.add(bezel);
     const light = new THREE.MeshBasicMaterial({ color: 0x2a2f36 });
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 30), light);
-    lens.position.y = -0.7;
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 30), light);
+    lens.position.y = -1.07;
     g.add(lens);
+    g.add(holeDots([[-1, 0.98, 0], [0, 0.98, 0], [1, 0.98, 0]], [0, 1, 0]));
     g.userData.light = light;
     return g;
   }
@@ -274,17 +299,25 @@
   // Small wheel with a rubber tyre, used as a grip pad. Axis along X.
   function wheel() {
     const g = new THREE.Group();
-    g.add(mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.8, 40).rotateZ(-Math.PI / 2), 'rubber', 0.92));
-    g.add(cyl(0.66, 0.9, 'lightGrey', 'x', 30));
-    const mark = cyl(0.16, 0.94, 'yellow', 'x', 12);
+    g.add(mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.9, 40).rotateZ(-Math.PI / 2), 'rubber', 0.92));
+    g.add(cyl(0.66, 0.96, 'lightGrey', 'x', 30));
+    const mark = cyl(0.16, 1.0, 'yellow', 'x', 12);
     mark.position.y = 0.38;
     g.add(mark);
     return g;
   }
 
+  // Bush: a collar that keeps things from sliding along an axle.
+  function bush(axis) {
+    const g = new THREE.Group();
+    g.add(cyl(0.4, 0.9, 'lightGrey', axis, 20));
+    g.add(cyl(0.47, 0.22, 'lightGrey', axis, 20));
+    return g;
+  }
+
   root.RC = root.RC || {};
   root.RC.lego = {
-    COLORS, mat, mesh, basis, rbox, rboxGeometry, box, cyl, beam, axle, studs, block, plate,
-    gear, rack, motor, hub, sensor, wheel, roundedRect,
+    COLORS, mat, mesh, basis, perpendicular, rbox, rboxGeometry, cyl, beam, axle, pin, gear, rack,
+    motorBody, motorDisc, hub, sensor, wheel, bush, roundedRect,
   };
 })(window);

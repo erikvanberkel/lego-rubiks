@@ -28,10 +28,9 @@
 
   // noLoadRpm  output shaft speed with nothing attached, at 7.2 V
   // body       the pitch the plastic housing rings at, in Hz (a tuning choice, not measured)
-  // vol        relative loudness (also a tuning choice)
   const TYPES = {
-    large: { noLoadRpm: 175, body: 2300, vol: 0.9 },
-    medium: { noLoadRpm: 185, body: 3100, vol: 0.7 },
+    large: { noLoadRpm: 175, body: 2300 },
+    medium: { noLoadRpm: 185, body: 3100 },
   };
 
   // The internal gearbox. Each mesh makes a tone at (teeth passing per second).
@@ -43,14 +42,16 @@
   };
 
   // Which motor drives which joint, and how many output-shaft turns one unit of the joint
-  // takes. The pinion sizes and claw travel mirror robot.js.
+  // takes. The pinion sizes and claw travel mirror build.js. All five are the medium motor;
+  // `vol` is a tuning choice that gives each a slightly different loudness, so the ear can
+  // tell them apart.
   const TURN = 2 * Math.PI;
   const MOTORS = [
-    { joint: 'table', type: 'large', revsPerUnit: 1 / TURN },          // direct drive, radians
-    { joint: 'lift', type: 'large', revsPerUnit: 1 / (TURN * 0.75) },  // 12-tooth pinion on a rack, studs
-    { joint: 'wrist', type: 'medium', revsPerUnit: 1 / TURN },         // direct drive, radians
-    { joint: 'grip', type: 'medium', revsPerUnit: 2 / (TURN * 0.5) },  // 0..1 is 2 studs on an 8-tooth pinion
-    { joint: 'sensor', type: 'medium', revsPerUnit: 1 / TURN },        // direct drive, radians
+    { joint: 'table', type: 'medium', vol: 0.9, revsPerUnit: 1 / TURN },          // direct drive, radians
+    { joint: 'lift', type: 'medium', vol: 0.8, revsPerUnit: 1 / (TURN * 1.5) },   // 24-tooth pinion on a rack, studs
+    { joint: 'wrist', type: 'medium', vol: 0.7, revsPerUnit: 1 / TURN },          // direct drive, radians
+    { joint: 'grip', type: 'medium', vol: 0.6, revsPerUnit: 2 / (TURN * 0.5) },   // 0..1 is 2 studs on an 8-tooth pinion
+    { joint: 'sensor', type: 'medium', vol: 0.45, revsPerUnit: 1 / TURN },        // direct drive, radians
   ].map((m) => Object.assign(m, TYPES[m.type]));
 
   // Fast-forwarding the animation cannot make a motor sound faster than it could really

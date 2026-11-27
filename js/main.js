@@ -24,13 +24,13 @@
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 
   const camera = new THREE.PerspectiveCamera(34, 1, 1, 500);
-  camera.position.set(40, 23, 62);
+  camera.position.set(46, 27, 70);
   const controls = new THREE.OrbitControls(camera, canvas);
-  controls.target.set(0, 4.5, -1);
+  controls.target.set(1.5, 5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 22;
-  controls.maxDistance = 130;
+  controls.maxDistance = 150;
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.update();
 
@@ -162,10 +162,10 @@
         poseCube(turnOf(Y, angle * e));
       });
     } else if (op.type === 'flip') {
-      // Lift, roll and lower overlap: the roll starts once the cube is clear of the cradle.
+      // Lift, roll, lower. The roll waits until the cube is clear of the cradle's posts.
       const from = j.wrist, angle = (op.q * Math.PI) / 2;
       await tween(seconds, (t) => {
-        const roll = smooth((t - 0.15) / 0.7);
+        const roll = smooth((t - 0.28) / 0.44);
         j.lift = D.LIFT * (smooth(t / 0.3) - smooth((t - 0.7) / 0.3));
         j.wrist = from + angle * roll;
         poseCube(turnOf(X, angle * roll), j.lift);
@@ -216,14 +216,17 @@
     record(stickerUnderSensor(0, base));
     await tween(0.12 * k, (e) => (j.sensor = D.EDGE * e));
     const from = j.table;
+    // The sensor swings in at an angle, so the first edge sticker comes under it a little
+    // way into the turn; after that there is one sticker every 45 degrees.
+    const stop = (n) => D.SCAN_PHASE + (n * Math.PI) / 4;
     let next = 0;
     await tween(1.48 * k, (e) => {
       const phi = e * Math.PI * 2;
       j.table = from + phi;
-      j.sensor = D.EDGE + ((D.CORNER - D.EDGE) * (1 - Math.cos(4 * phi))) / 2;
+      j.sensor = D.EDGE + ((D.CORNER - D.EDGE) * (1 - Math.cos(4 * (phi - D.SCAN_PHASE)))) / 2;
       poseCube(turnOf(Y, phi));
-      for (; next < 8 && phi >= (next * Math.PI) / 4 - 1e-9; next++) {
-        const at = turnOf(Y, (next * Math.PI) / 4).multiply(base);
+      for (; next < 8 && phi >= stop(next) - 1e-9; next++) {
+        const at = turnOf(Y, stop(next)).multiply(base);
         record(stickerUnderSensor(next % 2 ? D.CORNER : D.EDGE, at));
       }
     });

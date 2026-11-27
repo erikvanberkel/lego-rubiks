@@ -15,11 +15,11 @@ test('there is one voice for each of the five motors', () => {
 
 // --- real motor figures -------------------------------------------------------------------
 
-test('the motors use the no-load speeds from LEGO\'s specification sheets', () => {
-  // Large angular motor 45602: 175 rpm. Medium angular motor 45603: 185 rpm. Both at 7.2 V.
-  assert.equal(motor('table').noLoadRpm, 175);
-  assert.equal(motor('lift').noLoadRpm, 175);
-  for (const j of ['grip', 'wrist', 'sensor']) assert.equal(motor(j).noLoadRpm, 185);
+test('the motors use the no-load speed from the LEGO specification sheet', () => {
+  // The robot is built with five medium angular motors (45603): 185 rpm at 7.2 V.
+  for (const m of Snd.MOTORS) assert.equal(m.noLoadRpm, 185, m.joint);
+  // The large motor (45602) is slower, 175 rpm, should one ever be swapped in.
+  assert.equal(Snd.TYPES.large.noLoadRpm, 175);
 });
 
 test('the gearbox is the 48:1 train with a 10-tooth motor pinion', () => {
@@ -30,8 +30,8 @@ test('the gearbox is the 48:1 train with a 10-tooth motor pinion', () => {
 test('output rpm follows from how each joint is driven', () => {
   // Directly driven joints: one revolution per 2 pi radians.
   for (const j of ['table', 'wrist', 'sensor']) near(Snd.outputRpm(motor(j), 2 * Math.PI), 60);
-  // Lift: a 12-tooth pinion (radius 0.75 studs) climbing a rack.
-  near(Snd.outputRpm(motor('lift'), 2 * Math.PI * 0.75), 60);
+  // Lift: a 24-tooth pinion (radius 1.5 studs) climbing a rack.
+  near(Snd.outputRpm(motor('lift'), 2 * Math.PI * 1.5), 60);
   // Claw: joint 0..1 is 2 studs of rack travel on an 8-tooth pinion (radius 0.5 studs).
   near(Snd.outputRpm(motor('grip'), 1), (60 * 2) / (2 * Math.PI * 0.5));
   near(Snd.outputRpm(motor('table'), -2 * Math.PI), 60);
@@ -41,7 +41,16 @@ test('a quarter turn of the table in 0.45 s peaks at about 50 rpm, well under fu
   const peak = (1.5 * (Math.PI / 2)) / 0.45; // a smooth start and stop peaks at 1.5x the average
   const rpm = Snd.outputRpm(motor('table'), peak);
   near(rpm, 50, 0.1);
-  near(Snd.levels(REST, moved('table', peak / 60), 1 / 60).table, 50 / 175, 0.001);
+  near(Snd.levels(REST, moved('table', peak / 60), 1 / 60).table, 50 / 185, 0.001);
+});
+
+test('lifting the bridge and closing the claw both stay well under the no-load speed', () => {
+  const P = require('../js/planner.js');
+  // Lift: 2.2 studs in the first 30% of a roll. Claw: 0..1 over one grip action.
+  const lift = Snd.outputRpm(motor('lift'), (1.5 * 2.2) / (0.3 * P.DUR.flip1));
+  const grip = Snd.outputRpm(motor('grip'), 1.5 / P.DUR.grip);
+  assert.ok(lift < 185 * 0.6, 'lift ' + lift);
+  assert.ok(grip < 185 * 0.85, 'grip ' + grip);
 });
 
 // --- from joint movement to motor effort --------------------------------------------------
@@ -80,19 +89,13 @@ test('a zero or missing time step gives silence, not NaN', () => {
 
 // --- from motor effort to sound -----------------------------------------------------------
 
-test('at no-load speed the large motor spins inside at 140 rev/s and its first gear mesh whines at 1400 Hz', () => {
+test('at no-load speed the motor spins inside at 148 rev/s and its first gear mesh whines at 1480 Hz', () => {
   const p = Snd.voiceParams(1, motor('table'));
-  near(p.motorHz, (175 * 48) / 60);
-  near(p.motorHz, 140);
-  near(p.whine, 1400);          // 10-tooth pinion on the motor shaft
-  near(p.freq, 140 * (9 / 4));  // second stage: 9 teeth on a shaft turning 4x slower
-  near(p.rattle, 140 * (10 / 12)); // third stage: 10 teeth on a shaft turning 12x slower
-});
-
-test('the medium motor is a little faster, so a little higher', () => {
-  const large = Snd.voiceParams(1, motor('table')), medium = Snd.voiceParams(1, motor('wrist'));
-  near(medium.motorHz, (185 * 48) / 60);
-  assert.ok(medium.whine > large.whine && medium.freq > large.freq);
+  near(p.motorHz, (185 * 48) / 60);
+  near(p.motorHz, 148);
+  near(p.whine, 1480);          // 10-tooth pinion on the motor shaft
+  near(p.freq, 148 * (9 / 4));  // second stage: 9 teeth on a shaft turning 4x slower
+  near(p.rattle, 148 * (10 / 12)); // third stage: 10 teeth on a shaft turning 12x slower
 });
 
 test('every pitch is proportional to speed', () => {
@@ -122,8 +125,13 @@ test('the whine is not a harmonic of the buzz, so the two do not fuse into one n
   }
 });
 
-test('every housing rings between 2 and 5 kHz, the large motors lowest', () => {
+test('every housing rings between 2 and 5 kHz, a larger one lower', () => {
   for (const m of Snd.MOTORS) assert.ok(m.body >= 2000 && m.body <= 5000, m.joint + ' ' + m.body);
-  assert.equal(Math.min(...Snd.MOTORS.map((m) => m.body)), motor('table').body);
-  assert.ok(motor('wrist').body > motor('table').body);
+  assert.ok(Snd.TYPES.large.body < Snd.TYPES.medium.body);
+});
+
+test('identical motors are told apart by small differences in how loud each is', () => {
+  const vols = Snd.MOTORS.map((m) => m.vol);
+  assert.equal(new Set(vols).size, vols.length);
+  for (const v of vols) assert.ok(v > 0.4 && v <= 1, String(v));
 });

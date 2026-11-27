@@ -10,7 +10,7 @@
   'use strict';
 
   // Seconds at 1x speed. The animation uses the same numbers.
-  const DUR = { spin1: 0.45, spin2: 0.7, flip1: 1.0, flip2: 1.3, turn1: 0.45, turn2: 0.7, grip: 0.3, scan: 2.2 };
+  const DUR = { spin1: 0.45, spin2: 0.7, flip1: 1.0, flip2: 1.3, turn1: 0.45, turn2: 0.7, grip: 0.4, scan: 2.2 };
   function duration(op) {
     if (op.type === 'grip') return DUR.grip;
     if (op.type === 'scan') return DUR.scan;
