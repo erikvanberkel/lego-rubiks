@@ -1,0 +1,10 @@
+{
+  "name": "lego-rubiks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D model of a LEGO-style robot that solves a Rubik's cube",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "python -m http.server 8137"
+  }
+}

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twisty: a brick-built robot that solves a Rubik's cube</title>
+<style>
+  :root {
+    --ink: #1d2127;
+    --muted: #5d6670;
+    --line: rgba(29, 33, 39, 0.12);
+    --card: rgba(255, 255, 255, 0.86);
+    --yellow: #f5c400;
+    --backdrop: #dde4ea;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden;
+    background: var(--backdrop);
+    color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .panel {
+    position: fixed; top: 16px; left: 16px; width: 292px; max-height: calc(100% - 32px);
+    overflow-y: auto; padding: 16px 16px 14px;
+    background: var(--card); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(30, 45, 60, 0.16);
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  h1 b { display: inline-block; padding: 0 7px 1px; margin-right: 2px; border-radius: 5px; background: var(--yellow); }
+  .tagline { margin: 2px 0 14px; color: var(--muted); font-size: 13px; }
+
+  .buttons { display: flex; gap: 8px; }
+  button {
+    flex: 1; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: rgba(29, 33, 39, 0.3); }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #0c6bb0; outline-offset: 2px; }
+  button.primary { background: var(--yellow); border-color: #d9ad00; }
+  #stop { display: none; background: var(--ink); color: #fff; border-color: var(--ink); }
+  .busy #stop { display: block; }
+  .busy #scramble, .busy #solve { display: none; }
+
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+  .row input[type=range] { flex: 1; accent-color: #0c6bb0; }
+  .row output { min-width: 3.6em; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  label.check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; cursor: pointer; }
+  label.check input { accent-color: #0c6bb0; }
+
+  #status { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; min-height: 2.9em; }
+  #stats { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; min-height: 1.4em; }
+
+  #moves { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #moves span {
+    min-width: 28px; padding: 2px 5px; text-align: center; border-radius: 6px;
+    background: rgba(29, 33, 39, 0.07); font: 600 12.5px/1.5 ui-monospace, Consolas, monospace;
+  }
+  #moves span.done { color: #8a939c; background: transparent; }
+  #moves span.current { background: var(--ink); color: #fff; }
+
+  #net {
+    display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px;
+    margin-top: 12px; padding: 10px; border-radius: 10px; background: rgba(29, 33, 39, 0.05);
+  }
+  #net i { aspect-ratio: 1; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
+  #net i.unknown { background: rgba(29, 33, 39, 0.1); box-shadow: none; }
+  .caption { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+
+  details { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ol { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+  details li { margin-bottom: 5px; }
+  details li b { color: var(--ink); }
+
+  .hint {
+    position: fixed; right: 16px; bottom: 14px; margin: 0; padding: 5px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.6); color: var(--muted); font-size: 12px; pointer-events: none;
+  }
+
+  @media (max-width: 720px) {
+    .panel { top: auto; bottom: 0; left: 0; width: 100%; max-height: 46%; border-radius: 14px 14px 0 0; }
+    .hint { display: none; }
+    details { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="3D view of the robot. Drag to look around."></canvas>
+
+<section class="panel">
+  <h1><b>Twisty</b></h1>
+  <p class="tagline">A brick-built robot that solves a Rubik's cube.</p>
+
+  <div class="buttons">
+    <button id="scramble" type="button">Scramble</button>
+    <button id="solve" type="button" class="primary">Solve</button>
+    <button id="stop" type="button">Stop</button>
+  </div>
+
+  <div class="row">
+    <label for="speed">Speed</label>
+    <input id="speed" type="range" min="0" max="6" step="1" value="2">
+    <output id="speedLabel" for="speed">1×</output>
+  </div>
+  <label class="check"><input id="scan" type="checkbox" checked> Scan the cube with the colour sensor first</label>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="stats"></p>
+  <div id="moves" aria-label="Solution"></div>
+
+  <div id="net" aria-hidden="true"></div>
+  <p class="caption">What the robot knows about the cube.</p>
+
+  <details>
+    <summary>How the robot works</summary>
+    <ol>
+      <li><b>Turntable.</b> The cube sits in a cradle on a turntable. With the claw open, turning the table spins the whole cube.</li>
+      <li><b>Claw.</b> One pinion between two racks pulls both jaws in to pinch the cube's left and right centres.</li>
+      <li><b>Twist.</b> With the claw closed, the jaws hold the top two layers, so the turntable twists only the bottom layer.</li>
+      <li><b>Roll.</b> To reach another face, the bridge climbs its racks, the wrist motor rolls the cube, and the bridge sets it down again.</li>
+      <li><b>Sensor.</b> A colour sensor on a swing arm reads all nine stickers of the top face as the table turns.</li>
+    </ol>
+  </details>
+</section>
+
+<p class="hint">Drag to orbit · scroll to zoom · right-drag to pan</p>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/RoomEnvironment.js"></script>
+<script src="js/cube.js"></script>
+<script src="js/solver.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/lego.js"></script>
+<script src="js/robot.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
