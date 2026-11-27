@@ -189,7 +189,9 @@
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
     for (const p of points) {
       const dot = new THREE.Mesh(geo, mat('hole', 0.8));
-      dot.position.set(p[0], p[1], p[2]).addScaledVector(n, 0.012);
+      // Far enough off the face to clear the motor's coloured end cap, which itself stands
+      // a hundredth of a stud proud of the housing.
+      dot.position.set(p[0], p[1], p[2]).addScaledVector(n, 0.022);
       dot.quaternion.copy(q);
       g.add(dot);
     }
@@ -301,7 +303,7 @@
     const g = new THREE.Group();
     g.add(mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.9, 40).rotateZ(-Math.PI / 2), 'rubber', 0.92));
     g.add(cyl(0.66, 0.96, 'lightGrey', 'x', 30));
-    const mark = cyl(0.16, 1.0, 'yellow', 'x', 12);
+    const mark = cyl(0.16, 0.985, 'yellow', 'x', 12);
     mark.position.y = 0.38;
     g.add(mark);
     return g;

@@ -23,7 +23,9 @@
   scene.fog = new THREE.Fog(BACKDROP, 110, 240);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 
-  const camera = new THREE.PerspectiveCamera(34, 1, 1, 500);
+  // The near plane is as far out as the closest zoom allows: depth precision, and with it
+  // the ability to tell nearly touching surfaces apart, improves in proportion.
+  const camera = new THREE.PerspectiveCamera(34, 1, 3, 500);
   camera.position.set(46, 27, 70);
   const controls = new THREE.OrbitControls(camera, canvas);
   controls.target.set(1.5, 5, 0);

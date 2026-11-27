@@ -112,7 +112,9 @@
       case 'sensor':
         return at((refs.sensor = L.sensor()), centreOf([m.min, m.max]));
       case 'axle':
-        return at(L.axle(m.len - 0.1, m.axis), add(m.at, scale(m.dir, (m.len - 1) / 2)));
+        // An axle pokes just past a bush on its end (and stops just inside a wheel hub), so
+        // the two end faces are never in the same plane.
+        return at(L.axle(m.len - 0.06, m.axis), add(m.at, scale(m.dir, (m.len - 1) / 2)));
       case 'gear':
         return at(L.gear(m.teeth, 0.9, part.color, m.axis), m.at);
       case 'bush':
