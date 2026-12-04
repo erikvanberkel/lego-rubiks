@@ -152,3 +152,57 @@ test('it is the same for every edge of the picture', () => {
     assert.equal(Cam.inView(d, 0.2, true), w, 'whichever edge is nearer decides');
   }
 });
+
+// --- framing the robot ----------------------------------------------------------------------
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const unit = (a) => a.map((v) => v / Math.hypot(...a));
+// Where a point lands in the picture (-1..1 across and up) for a camera with the sky up.
+function onScreen(view, point, fov, aspect) {
+  const f = unit(sub(view.target, view.position));
+  const right = unit([-f[2], 0, f[0]]);
+  const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]];
+  const rel = sub(point, view.position), depth = dot(rel, f), t = Math.tan(fov / 2);
+  return { x: dot(rel, right) / (depth * t * aspect), y: dot(rel, up) / (depth * t) };
+}
+const FOV = (34 * Math.PI) / 180;
+const FROM = unit([0.4, 0.35, 0.85]);
+const BALL = { centre: [1.5, 6, 1.5], radius: 20 };
+const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= (tol || 1e-9), a + ' vs ' + b);
+
+test('with nothing in the way, the camera looks straight at the robot from the given side', () => {
+  const v = Cam.frame(Object.assign({ from: FROM, fov: FOV, aspect: 1.5 }, BALL));
+  v.target.forEach((t, i) => near(t, BALL.centre[i]));
+  const back = unit(sub(v.position, v.target));
+  back.forEach((b, i) => near(b, FROM[i]));
+  // Landscape: the height is the tight way, and the ball just touches the top and bottom.
+  near(v.distance, BALL.radius / Math.sin(FOV / 2));
+});
+
+test('on a tall, narrow screen it stands further back, so the robot still fits across', () => {
+  const wide = Cam.frame(Object.assign({ from: FROM, fov: FOV, aspect: 1.5 }, BALL));
+  const tall = Cam.frame(Object.assign({ from: FROM, fov: FOV, aspect: 0.6 }, BALL));
+  assert.ok(tall.distance > wide.distance * 1.4);
+});
+
+test('with the panel down the left, the robot sits in the middle of what is left, and fits', () => {
+  const free = { left: -0.62, right: 1, bottom: -1, top: 1 }, aspect = 1.3;
+  const v = Cam.frame(Object.assign({ from: FROM, fov: FOV, aspect, free }, BALL));
+  const p = onScreen(v, BALL.centre, FOV, aspect);
+  near(p.x, (free.left + free.right) / 2, 1e-9);
+  near(p.y, 0, 1e-9);
+  // Its edges stay inside the free part.
+  const room = Math.min(Math.tan(FOV / 2) * aspect * (free.right - free.left) / 2, Math.tan(FOV / 2));
+  assert.ok(Math.asin(BALL.radius / Math.hypot(...sub(BALL.centre, v.position))) <= Math.atan(room) + 1e-9);
+  // And it is still seen from the same side.
+  assert.ok(dot(unit(sub(v.position, BALL.centre)), FROM) > 0.98);
+});
+
+test('with the panel along the bottom, the robot sits in the middle of the top part', () => {
+  const free = { left: -1, right: 1, bottom: 0.08, top: 1 }, aspect = 0.5;
+  const v = Cam.frame(Object.assign({ from: FROM, fov: FOV, aspect, free }, BALL));
+  const p = onScreen(v, BALL.centre, FOV, aspect);
+  near(p.x, 0, 1e-9);
+  near(p.y, (free.bottom + free.top) / 2, 1e-9);
+});

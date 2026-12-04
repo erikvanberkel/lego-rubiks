@@ -235,8 +235,26 @@
     dragging = true;
   });
   controls.addEventListener('end', () => (dragging = false));
-  // After a finale the view stays close in on the cube; this is where to pull back to.
+  // While solving, the camera moves in on the robot (most people never find out that they
+  // can zoom); after the finale it stays close in on the cube. This is where to pull back to.
   let overview = null;
+
+  // The robot at work: the whole of it, as big as it will go in the part of the picture the
+  // control panel leaves free, seen from the front, a little to the right and above.
+  const ROBOT = { centre: [1.5, 6, 1.5], radius: 20, turn: 22, lift: 20 };
+  function workingView() {
+    const turn = (ROBOT.turn * Math.PI) / 180, lift = (ROBOT.lift * Math.PI) / 180;
+    const from = [Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift)];
+    const free = { left: -1, right: 1, bottom: -1, top: 1 };
+    const panel = ui.panel.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+    if (panel.width > 0 && panel.height > 0) {
+      // Down the left side, or along the bottom on a narrow screen.
+      if (panel.top > h * 0.3) free.bottom = 1 - (2 * panel.top) / h;
+      else free.left = (2 * panel.right) / w - 1;
+    }
+    const v = Follow.frame({ centre: ROBOT.centre, radius: ROBOT.radius, from, fov: (camera.fov * Math.PI) / 180, aspect: camera.aspect, free });
+    return { position: new THREE.Vector3().fromArray(v.position), target: new THREE.Vector3().fromArray(v.target) };
+  }
 
   // Is the train in the picture? 1 if it is, 0 if it is out of it, in between across the
   // edge. Judged by the view as it would be without the lean: otherwise leaning towards the
@@ -397,6 +415,7 @@
   const ui = {
     scramble: $('scramble'), solve: $('solve'), stop: $('stop'), speed: $('speed'), speedLabel: $('speedLabel'),
     scan: $('scan'), sound: $('sound'), occlusion: $('occlusion'), status: $('status'), moves: $('moves'), net: $('net'), stats: $('stats'),
+    panel: $('panel'),
   };
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
   let busy = false;
@@ -513,6 +532,15 @@
       }
       showSolution(null);
       ui.stats.textContent = '';
+      // Move in on the robot first, unless the viewer is already as close or closer. The
+      // next scramble pulls back out again (see scramble).
+      viewerHasCamera = false;
+      const working = workingView();
+      if (camera.position.distanceTo(working.target) > working.position.distanceTo(working.target) * 1.1) {
+        const from = currentView();
+        if (!overview) overview = from;
+        await fly(from, working, 1.2);
+      }
       let facelets;
       if (ui.scan.checked) {
         setStatus('Scanning the six faces…');
@@ -558,15 +586,16 @@
       robot.setGlyph('check');
       // The finale: move in close on the cube, let the lovebirds on every face come
       // together, and turn the cube once so each face goes past. The view then stays on
-      // the birds; the next scramble pulls it back (see scramble). If the viewer takes the
-      // camera at any point, it is theirs to keep. Close in, there is no room to lean
-      // towards the train without losing part of the cube, so the lean fades out by itself.
+      // the birds; the next scramble pulls it back to where it was before the solve (see
+      // scramble). If the viewer takes the camera at any point, it is theirs to keep. Close
+      // in, there is no room to lean towards the train without losing part of the cube, so
+      // the lean fades out by itself.
       squareMiddles();
       const before = currentView();
       viewerHasCamera = false;
       try {
         await fly(before, CLOSE_UP, 1.3);
-        overview = before;
+        if (!overview) overview = before;
         await tween(2.6, setTogether, linear);
         const from = j.table;
         await tween(2.6, (e) => {
@@ -576,7 +605,6 @@
       } catch (err) {
         // Stopped part-way: put the view back at once.
         if (!viewerHasCamera) setView(before);
-        overview = null;
         throw err;
       }
       robot.setGlyph('tree');

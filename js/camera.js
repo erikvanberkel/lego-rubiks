@@ -77,5 +77,33 @@
     return current.map((v, i) => v + (desired[i] - v) * k);
   }
 
-  return { FOLLOW, GLANCE, glanceAmount, glanceOffset, followFraction, inView, approach };
+  // A view that fills the free part of the picture with a ball (the robot, roughly), seen
+  // from a given direction. The free part is where nothing is drawn over the scene, as
+  // left/right/bottom/top from -1 to 1 across and up the picture: with the control panel
+  // down the left side, say, it starts some way in from the left. The ball is centred in
+  // that part, at the distance where it just fits, the narrower way.
+  //   centre, radius   the ball
+  //   from             unit vector from the centre towards the camera
+  //   fov, aspect      the camera's vertical field of view (radians) and width / height
+  // Returns { position, target, distance }. Plain arrays, so it can be tested without three.
+  const FULL = { left: -1, right: 1, bottom: -1, top: 1 };
+  function frame(o) {
+    const free = o.free || FULL;
+    const tanUp = Math.tan(o.fov / 2), tanAcross = tanUp * o.aspect;
+    const room = Math.min((tanAcross * (free.right - free.left)) / 2, (tanUp * (free.top - free.bottom)) / 2);
+    const distance = o.radius / Math.sin(Math.atan(room));
+    // The camera's own right (forward x sky) and up (right x forward).
+    const f = o.from.map((v) => -v);
+    const level = Math.hypot(f[0], f[2]) || 1;
+    const right = [-f[2] / level, 0, f[0] / level];
+    const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]];
+    // Look a little beside the ball, so that it lands in the middle of the free part.
+    const across = ((free.left + free.right) / 2) * tanAcross * distance;
+    const upward = ((free.bottom + free.top) / 2) * tanUp * distance;
+    const target = o.centre.map((c, i) => c - right[i] * across - up[i] * upward);
+    const position = target.map((t, i) => t + o.from[i] * distance);
+    return { position, target, distance };
+  }
+
+  return { FOLLOW, GLANCE, glanceAmount, glanceOffset, followFraction, inView, approach, frame };
 });
